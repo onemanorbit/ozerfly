@@ -9,18 +9,25 @@ permissions:
 
 jobs:
   build:
-    name: build (${{ matrix.os }})
+    name: build (${{ matrix.aname }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             targets: "--linux AppImage"
+            aname: linux
           - os: windows-latest
             targets: "--win nsis"
-          - os: macos-13
+            aname: windows
+          - os: macos-15
             targets: "--mac dmg zip"
+            aname: macos-arm64
+          - os: macos-15-intel
+            targets: "--mac dmg zip"
+            aname: macos-x64
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -44,12 +51,12 @@ jobs:
           cd dist
           for f in *.AppImage *.exe *.dmg *.zip; do
             [ -e "$f" ] || continue
-            sha256sum "$f" >> checksums-${{ runner.os }}.txt
+            sha256sum "$f" >> checksums-${{ matrix.aname }}.txt
           done
-          cat checksums-${{ runner.os }}.txt
+          cat checksums-${{ matrix.aname }}.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ozerfly-${{ runner.os }}
+          name: ozerfly-${{ matrix.aname }}
           path: |
             dist/*.AppImage
             dist/*.exe

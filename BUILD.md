@@ -32,10 +32,11 @@ The NVIDIA key is already set up. Use a vision-capable model for the desktop age
 As of December 2026 Skydive is macOS only, needs ChatGPT Pro or Business Premium, and Pro users in the EEA, UK and Switzerland do not get it. Ozerfly runs on Linux, Windows and macOS, in any region the chosen model serves, with no ChatGPT plan. Recheck these facts before publishing them.
 
 ## Monetization (same model as Rakazo)
-- Free: self-hosted, own model or API key, open source.
-- One paid hosted plan at launch: Pro, $29/month or $290/year, including model usage up to a monthly cap. Set the cap so model and hosting cost stay under 40% of the price, using measured cost per task. Add higher tiers only when users hit the cap. On the product side, prioritise saved tasks that can be replayed.
+- Free: self-hosted, own model or API key, open source. Ozerfly stays free for now: do not build the Pro service, checkout or hosting yet.
+- Planned hosted plan (not available): Pro, $29/month or $290/year, including model usage up to a monthly cap. Set the cap so model and hosting cost stay under 40% of the price, using measured cost per task. Add higher tiers only when users hit the cap. On the product side, prioritise saved tasks that can be replayed.
+- Pro waitlist (after the first release is published): "Join the Pro waitlist" in the README and website points to the Tally form https://tally.so/r/jeMoq9, with the pinned GitHub issue as a second option (the issue asks people to add a thumbs-up to the first post and click Subscribe). State that Pro is planned, not available yet, unlocks at 50 sign-ups, with a planned price of $29/month. Privacy note: emails are collected through Tally, used only to contact people about Pro, and deleted on request. Never put collected emails in the repo.
 - Never serve paying users on the NVIDIA trial API key; it is for development and testing only. The hosted plan needs a production model API.
-- Build the hosted service, plan limits and billing code in test mode only. Do not buy hosting, open a payment account or take real money: list those steps in BLOCKED.md for the owner.
+- Build the hosted service, plan limits and billing code in test mode only, when work on Pro starts. Do not buy hosting, open a payment account or take real money: list those steps in BLOCKED.md for the owner.
 - Show no paid plan as available until it actually works.
 
 ## Licence
@@ -89,6 +90,10 @@ Read the READMEs and open issues of github.com/BOT-HARI-01/opendive and github.c
 - CI uses a fake model only. No API key is ever required, exposed or used in CI.
 - TESTING.md lists what passed, what failed and what cannot be tested in CI.
 - Anything not verified on a real machine stays marked experimental in the README and docs.
+- Runner labels must stay current: replace retired labels (macos-13 is retired — use macos-15 for Apple Silicon and macos-15-intel for Intel).
+
+## Before publishing a release
+- Review all Dependabot alerts. Fix every critical and high one by upgrading or replacing packages, then run all tests. Do not dismiss alerts just to hide them. List anything that cannot be fixed, with the reason, in SECURITY.md.
 
 ## Owner involvement
 - The owner does no manual testing or hands-on work. Rely on CI and do not wait for the owner.

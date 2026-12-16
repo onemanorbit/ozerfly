@@ -11,6 +11,7 @@ linux:
   target:
     - AppImage
   category: Utility
+  syncDesktopName: true
   maintainer: onemanorbit
 win:
   target:
