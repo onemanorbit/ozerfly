@@ -13,14 +13,14 @@ Download a build from [Releases](https://github.com/onemanorbit/ozerfly/releases
 
 | System | File | Status |
 | --- | --- | --- |
-| Linux (X11) | `Ozerfly-*.AppImage` — `chmod +x` and run | tested in CI |
+| Linux (X11) | `Ozerfly-*.AppImage` — `chmod +x` and run | experimental (CI-tested on a virtual display) |
 | Linux (Wayland) | not supported yet; please use an X11 session | planned |
-| Windows | `Ozerfly-Setup-*.exe` | experimental |
-| macOS | `Ozerfly-*.dmg` | experimental, unsigned |
+| Windows | `Ozerfly-Setup-*.exe` | experimental (CI-tested) |
+| macOS | `Ozerfly-*.dmg` | experimental (CI-tested, unsigned) |
 
 Then: pick a provider, paste your API key (it is encrypted with your OS keychain), choose a vision-capable model, and type a task.
 
-Status labels: nothing in v0.1 has been verified on real machines yet — only in CI (see [TESTING.md](TESTING.md)). Anything marked **experimental** has passed CI only. Linux X11 is our best-tested path (CI runs the app itself on a virtual display).
+**Early release: tested in CI, not yet verified on real machines.** Linux, Windows and macOS are all marked **experimental** until each has been verified on a real desktop (see [TESTING.md](TESTING.md)).
 
 ## How it works
 
@@ -52,7 +52,7 @@ Use a **vision-capable** model; Ozerfly tells you if your model rejects images. 
 
 Per [OpenAI's announcement](https://openai.com/index/meet-skydive/) and [help centre](https://help.openai.com/articles/20001745): Skydive is available only in the ChatGPT desktop app for macOS (macOS 26+); Windows is announced but not yet available; there is no Linux version. It requires ChatGPT Pro (not available to Pro subscribers in the EEA, UK and Switzerland yet) or a Business Premium seat. Availability may change — check OpenAI's pages.
 
-Ozerfly: Linux, Windows and macOS; your choice of model and region; no subscription. Where Skydive has product polish, Ozerfly has transparency: AGPL-3.0, an action log you can read, and a loop you can audit.
+Ozerfly: Linux, Windows and macOS; your choice of model and region; no subscription. AGPL-3.0, a live action log you can read, approval gates before risky actions, and hard caps that stop runaway agents.
 
 ## Known limits (v0.1)
 
@@ -60,7 +60,6 @@ Ozerfly: Linux, Windows and macOS; your choice of model and region; no subscript
 - Windows and macOS builds are experimental: CI-tested, not yet verified on real machines.
 - No voice input yet; no signed installers; no auto-updates.
 - The risk heuristics for approval are conservative, not a guarantee. Watch the action log.
-- No demo GIF yet — this README will show a real one as soon as it is recorded; we do not ship placeholders that pretend to be demos.
 
 ## Development
 

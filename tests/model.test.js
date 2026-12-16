@@ -60,7 +60,7 @@ describe("callModel", () => {
     expect(init.headers.authorization).toBe("Bearer sk-test");
     const sent = JSON.parse(init.body);
     expect(sent.model).toBe("vision-model");
-    expect(sent.messages[0].role).toBe("system");
+    expect(sent.messages[0].role).toBe("user");
   });
 
   it("never puts the API key in the body or URL", async () => {

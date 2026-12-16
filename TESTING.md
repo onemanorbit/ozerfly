@@ -42,4 +42,4 @@ Nothing recorded yet; failures from the latest run will be listed here with the 
 
 ## Experimental label rule
 
-Any platform or feature not verified on a real machine keeps the **experimental** label in the README, no matter how green CI is. Today that is: Windows, macOS, and everything except Linux X11 (which is CI-verified on a virtual display but still pending a real-machine check).
+Any platform or feature not verified on a real machine keeps the **experimental** label in the README, no matter how green CI is. Today that is: **all platforms** — Linux X11 (CI-verified on a virtual display, pending a real-desktop check), Windows and macOS. The README states: "Early release: tested in CI, not yet verified on real machines."

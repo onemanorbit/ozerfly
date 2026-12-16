@@ -33,7 +33,7 @@ As of December 2026 Skydive is macOS only, needs ChatGPT Pro or Business Premium
 
 ## Monetization (same model as Rakazo)
 - Free: self-hosted, own model or API key, open source.
-- One paid hosted plan at launch: Pro, $15/month or $144/year, including model usage up to a monthly cap. Set the cap so model and hosting cost stay under 40% of the price, using measured cost per task. Add higher tiers only when users hit the cap.
+- One paid hosted plan at launch: Pro, $29/month or $290/year, including model usage up to a monthly cap. Set the cap so model and hosting cost stay under 40% of the price, using measured cost per task. Add higher tiers only when users hit the cap. On the product side, prioritise saved tasks that can be replayed.
 - Never serve paying users on the NVIDIA trial API key; it is for development and testing only. The hosted plan needs a production model API.
 - Build the hosted service, plan limits and billing code in test mode only. Do not buy hosting, open a payment account or take real money: list those steps in BLOCKED.md for the owner.
 - Show no paid plan as available until it actually works.
@@ -75,7 +75,7 @@ Read the READMEs and open issues of github.com/BOT-HARI-01/opendive and github.c
 ## Quality
 - Tests for the action loop using a fake model and a virtual display.
 - CI that runs tests and builds an AppImage, a Windows installer and a macOS app.
-- README: one-line pitch, install command, real demo GIF, supported systems, known limits. No invented stars, users or benchmarks.
+- README: one-line pitch, install command, supported systems, known limits. No invented stars, users or benchmarks. Label the whole release "Early release: tested in CI, not yet verified on real machines." — Windows and macOS stay experimental, and so does Linux until it is verified on a real desktop. Never advertise a feature or plan before it works.
 
 ## Testing (cloud only)
 - All testing happens in GitHub Actions on free standard runners for public repos. Spend no money; the owner's laptop is never used for tests.

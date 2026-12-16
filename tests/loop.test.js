@@ -29,7 +29,10 @@ describe("action loop", () => {
 
   it("sends one screenshot before each model decision", async () => {
     const driver = createFakeDriver();
-    const model = createFakeModel(SCRIPT_SUCCESS.slice(0, 2), { normalize: norm });
+    const model = createFakeModel(
+      [{ note: "click", action: "click", x: 1, y: 1 }, { note: "end", action: "done" }],
+      { normalize: norm },
+    );
     await runTask({ model, driver, task: "t", logger: nullLogger });
     expect(model.calls).toHaveLength(2);
     expect(model.calls.every((c) => c.imageBytes > 0)).toBe(true);

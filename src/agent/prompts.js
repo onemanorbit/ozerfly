@@ -37,7 +37,7 @@ export const ACTION_TYPES = new Set([
 ]);
 
 export const KEY_PATTERN =
-  /^(enter|return|tab|escape|esc|space|backspace|delete|del|home|end|pageup|pagedown|up|down|left|right|f([1-9]|1[0-2])|[a-z0-9])([ +](enter|return|tab|escape|esc|space|backspace|delete|del|home|end|pageup|pagedown|up|down|left|right|control|ctrl|alt|option|meta|cmd|command|shift|f([1-9]|1[0-2])|[a-z0-9]))*$/i;
+  /^[a-z0-9]+([ +][a-z0-9]+)*$/i;
 
 // Heuristics that flag model-proposed typing as risky and require user approval.
 export const RISKY_TEXT_PATTERNS = [

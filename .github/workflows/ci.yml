@@ -74,7 +74,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: github/codeql-action/init@4a4ae727175874ffeedc187a56b4956e2d0a891c # v3.39.7
+      - uses: github/codeql-action/init@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
         with:
           languages: javascript
-      - uses: github/codeql-action/analyze@4a4ae727175874ffeedc187a56b4956e2d0a891c # v3.39.7
+      - uses: github/codeql-action/analyze@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7

@@ -6,7 +6,7 @@ function makeDeps() {
   const safeStorage = {
     isEncryptionAvailable: () => true,
     encryptString: (buf) => Buffer.concat([Buffer.from("enc:"), buf]),
-    decryptString: (buf) => buf.sub(4),
+    decryptString: (buf) => buf.subarray(4),
   };
   const fs = {
     readFileSync: (p) => {
