@@ -25,9 +25,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
       # Linux X11: unit tests run inside a virtual display (Xvfb).
-      - name: Install Xvfb (Linux X11 virtual display)
+      - name: Install Xvfb and Electron runtime libs (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb libnss3 libatk-bridge2.0-0 libatk1.0-0 libgtk-3-0 libgbm1 libxss1 libasound2t64 || sudo apt-get install -y --no-install-recommends libasound2
       - name: Run unit tests (fake model, no API key)
         if: runner.os != 'Linux'
         run: npm test
@@ -37,14 +39,20 @@ jobs:
       - name: App smoke test under Xvfb (Electron window opens, fake model)
         if: runner.os == 'Linux'
         run: |
-          xvfb-run -a npx electron . --smoke > smoke.log 2>&1 || true
-          grep -q OZERFLY_SMOKE_OK smoke.log && grep -q window-loaded smoke.log && echo "smoke ok"
+          set +e
+          ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npx electron . --smoke > smoke.log 2>&1
+          status=$?
+          cat smoke.log
+          grep -q OZERFLY_SMOKE_OK smoke.log && grep -q window-loaded smoke.log && echo "smoke ok" || exit 1
       - name: App smoke test (Windows/macOS, fake model)
         if: runner.os != 'Linux'
         shell: bash
         run: |
-          npx electron . --smoke > smoke.log 2>&1 || true
-          grep -q OZERFLY_SMOKE_OK smoke.log && grep -q window-loaded smoke.log && echo "smoke ok"
+          set +e
+          npx electron . --smoke > smoke.log 2>&1
+          status=$?
+          cat smoke.log
+          grep -q OZERFLY_SMOKE_OK smoke.log && grep -q window-loaded smoke.log && echo "smoke ok" || exit 1
 
   smoke-artifacts:
     name: package dry-run (${{ matrix.os }})
