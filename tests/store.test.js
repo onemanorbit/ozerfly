@@ -5,8 +5,9 @@ function makeDeps() {
   const files = new Map();
   const safeStorage = {
     isEncryptionAvailable: () => true,
-    encryptString: (buf) => Buffer.concat([Buffer.from("enc:"), buf]),
-    decryptString: (buf) => buf.subarray(4),
+    encryptString: (buf) =>
+      Buffer.concat([Buffer.from("enc:"), Buffer.from(buf.toString("base64"))]),
+    decryptString: (buf) => Buffer.from(buf.subarray(4).toString("utf8"), "base64"),
   };
   const fs = {
     readFileSync: (p) => {
