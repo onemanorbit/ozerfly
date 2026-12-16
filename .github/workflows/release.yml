@@ -75,8 +75,21 @@ jobs:
         with:
           merge-multiple: true
           path: dist
-      - name: Combine checksums
-        run: cat dist/checksums-*.txt > dist/checksums.txt
+      - name: Combine checksums and verify every installer is covered
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat dist/checksums-*.txt > dist/checksums.txt
+          test -s dist/checksums.txt || { echo "FATAL: dist/checksums.txt is missing or empty"; exit 1; }
+          entries=$(grep -cE '\.(AppImage|exe|dmg|zip)$' dist/checksums.txt || true)
+          installers=$(find dist -type f \( -name '*.AppImage' -o -name '*.exe' -o -name '*.dmg' -o -name '*.zip' \) | wc -l)
+          echo "installer files: $installers, checksum entries: $entries"
+          [ "$installers" -ge 4 ] || { echo "FATAL: expected at least 4 installers (AppImage, NSIS exe, arm64 dmg, x64 dmg)"; exit 1; }
+          [ "$entries" -eq "$installers" ] || { echo "FATAL: checksums.txt does not have an entry for every installer"; exit 1; }
+          grep -qE '\.AppImage$' dist/checksums.txt || { echo "FATAL: no AppImage checksum"; exit 1; }
+          grep -qE '\.exe$' dist/checksums.txt || { echo "FATAL: no Windows exe checksum"; exit 1; }
+          [ "$(grep -cE '\.dmg$' dist/checksums.txt)" -ge 2 ] || { echo "FATAL: missing arm64 and/or x64 dmg checksums"; exit 1; }
+          cat dist/checksums.txt
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |

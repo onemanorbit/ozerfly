@@ -73,8 +73,18 @@ Later, in order: basic Wayland support (only after X11 works, tested with a head
 ## Priorities (owner-set order)
 1. Publish the first working release before any new features.
 2. Record a real demo GIF in a virtual display using a real vision model, never the fake one, and add it to the README.
-3. Add a built-in Claude provider using Anthropic's native Messages API with image input, and a built-in Google Gemini provider with image input. Test both with mocked responses and mark them experimental until tried with real keys.
+3. Add voice commands (see Voice), before saved tasks.
 4. Build saved tasks that can be replayed.
+5. Add a local MCP server so other AI apps can use Ozerfly, then plugin packaging for ChatGPT/Codex and Claude. Check the current official specs before building. Approval prompts, step limits and the stop hotkey must be enforced inside Ozerfly so a calling app cannot bypass them. No network exposure by default. Prepare directory listing drafts (LAUNCH.md) but do not submit them.
+
+## Voice (after the first release and demo GIF, before saved tasks)
+- Push-to-talk only. Never always-on listening. Audio is never saved.
+- Two options: a local Whisper model that runs on the user's computer (downloaded only when the user chooses it), and a Whisper-compatible endpoint with the user's own key.
+- Show the transcribed text and let the user confirm or edit it before anything runs.
+- Keep all existing approval prompts and the stop hotkey.
+- Add mocked tests and mark voice experimental.
+- README says clearly where audio is sent in each option.
+- Once local Whisper voice is working and tested, add to README and website: "No Ozerfly server. With local Whisper, your voice never leaves your computer." Next to it, state that screenshots and commands are sent to the AI provider the user chooses, under that provider's data policy. Before publishing that line, check the code for telemetry or other data sent elsewhere and remove it. Do not claim that all data stays private. If a Pro hosted service is built later, revise this line.
 
 ## Before writing code
 Read the READMEs and open issues of github.com/BOT-HARI-01/opendive and github.com/ThinkFlowLab/openSkydive. Write GAPS.md: three complaints or missing features that users actually report. Choose which one version 0.1 should solve best. Do not copy their code without keeping the licence and attribution.
