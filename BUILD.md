@@ -69,6 +69,12 @@ As of December 2026 Skydive is macOS only, needs ChatGPT Pro or Business Premium
 
 Later, in order: basic Wayland support (only after X11 works, tested with a headless compositor), voice.
 
+## Priorities (owner-set order)
+1. Publish the first working release before any new features.
+2. Record a real demo GIF in a virtual display using a real vision model, never the fake one, and add it to the README.
+3. Add a built-in Claude provider using Anthropic's native Messages API with image input, and a built-in Google Gemini provider with image input. Test both with mocked responses and mark them experimental until tried with real keys.
+4. Build saved tasks that can be replayed.
+
 ## Before writing code
 Read the READMEs and open issues of github.com/BOT-HARI-01/opendive and github.com/ThinkFlowLab/openSkydive. Write GAPS.md: three complaints or missing features that users actually report. Choose which one version 0.1 should solve best. Do not copy their code without keeping the licence and attribution.
 
