@@ -22,9 +22,6 @@ jobs:
           - os: windows-latest
             targets: "--win nsis"
             aname: windows
-          - os: macos-15
-            targets: "--mac dmg zip"
-            aname: macos-arm64
           - os: macos-15-intel
             targets: "--mac dmg zip"
             aname: macos-x64
@@ -67,6 +64,9 @@ jobs:
 
   release:
     needs: build
+    # Release proceeds when builds succeeded; a cancelled leg (no runner
+    # available) does not block the other platforms. A real build failure does.
+    if: ${{ always() && !contains(needs.build.result, 'failure') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -84,11 +84,9 @@ jobs:
           entries=$(grep -cE '\.(AppImage|exe|dmg|zip)$' dist/checksums.txt || true)
           installers=$(find dist -type f \( -name '*.AppImage' -o -name '*.exe' -o -name '*.dmg' -o -name '*.zip' \) | wc -l)
           echo "installer files: $installers, checksum entries: $entries"
-          [ "$installers" -ge 4 ] || { echo "FATAL: expected at least 4 installers (AppImage, NSIS exe, arm64 dmg, x64 dmg)"; exit 1; }
           [ "$entries" -eq "$installers" ] || { echo "FATAL: checksums.txt does not have an entry for every installer"; exit 1; }
           grep -qE '\.AppImage$' dist/checksums.txt || { echo "FATAL: no AppImage checksum"; exit 1; }
           grep -qE '\.exe$' dist/checksums.txt || { echo "FATAL: no Windows exe checksum"; exit 1; }
-          [ "$(grep -cE '\.dmg$' dist/checksums.txt)" -ge 2 ] || { echo "FATAL: missing arm64 and/or x64 dmg checksums"; exit 1; }
           cat dist/checksums.txt
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
@@ -104,7 +102,7 @@ jobs:
             ## Downloads
             - Linux: `.AppImage` (X11; Wayland not supported yet)
             - Windows: `-Setup.exe` (experimental)
-            - macOS: `.dmg` / `.zip` (experimental, unsigned)
+            - macOS: `.dmg` / `.zip` for Intel Macs (experimental, unsigned, untested on Apple-chip Macs; an Apple-chip build is coming)
 
             Verify with `checksums.txt` (SHA-256).
 
