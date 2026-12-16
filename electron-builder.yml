@@ -1,0 +1,23 @@
+appId: org.onemanorbit.ozerfly
+productName: Ozerfly
+copyright: AGPL-3.0
+directories:
+  output: dist
+files:
+  - src/**
+  - package.json
+asar: true
+linux:
+  target:
+    - AppImage
+  category: Utility
+  maintainer: onemanorbit
+win:
+  target:
+    - nsis
+mac:
+  target:
+    - dmg
+    - zip
+  category: public.app-category.developer-tools
+  identity: null

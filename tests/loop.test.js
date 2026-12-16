@@ -1,0 +1,138 @@
+import { describe, it, expect } from "vitest";
+import { runTask } from "../src/agent/loop.js";
+import { createFakeDriver } from "../src/agent/actions.js";
+import { createFakeModel, SCRIPT_SUCCESS, SCRIPT_RISKY, SCRIPT_FOREVER_CLICKS } from "../src/agent/fakeModel.js";
+import { normalizeAction } from "../src/agent/prompts.js";
+
+const norm = (raw, size) => normalizeAction(raw, size);
+const nullLogger = () => {};
+
+describe("action loop", () => {
+  it("completes a scripted happy path: screenshot -> click -> type -> key -> done", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_SUCCESS, { normalize: norm });
+    const logs = [];
+    const result = await runTask({
+      model,
+      driver,
+      task: "type hello world in the editor",
+      logger: (e) => logs.push(e),
+    });
+    expect(result.status).toBe("done");
+    expect(result.steps).toBe(4);
+    expect(driver.calls.filter((c) => c.kind === "execute")).toHaveLength(3);
+    expect(driver.calls.some((c) => c.action?.type === "click")).toBe(true);
+    expect(driver.calls.some((c) => c.action?.type === "type")).toBe(true);
+    expect(driver.calls.some((c) => c.action?.type === "key")).toBe(true);
+    expect(logs.some((l) => l.level === "success")).toBe(true);
+  });
+
+  it("sends one screenshot before each model decision", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_SUCCESS.slice(0, 2), { normalize: norm });
+    await runTask({ model, driver, task: "t", logger: nullLogger });
+    expect(model.calls).toHaveLength(2);
+    expect(model.calls.every((c) => c.imageBytes > 0)).toBe(true);
+  });
+
+  it("stops when the user hits the stop flag", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_FOREVER_CLICKS(50), { normalize: norm });
+    let n = 0;
+    const result = await runTask({
+      model,
+      driver,
+      task: "never ends",
+      logger: nullLogger,
+      shouldStop: () => ++n > 3,
+    });
+    expect(result.status).toBe("stopped");
+  });
+
+  it("caps steps and reports 'capped'", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_FOREVER_CLICKS(50), { normalize: norm });
+    const result = await runTask({
+      model,
+      driver,
+      task: "never ends",
+      logger: nullLogger,
+      caps: { maxSteps: 5 },
+    });
+    expect(result.status).toBe("capped");
+    expect(result.steps).toBe(5);
+  });
+
+  it("caps the image budget", async () => {
+    const driver = createFakeDriver();
+    // 1x1 png base64 is tiny; force a tiny cap instead
+    const model = createFakeModel(SCRIPT_FOREVER_CLICKS(50), { normalize: norm });
+    const result = await runTask({
+      model,
+      driver,
+      task: "never ends",
+      logger: nullLogger,
+      caps: { maxImageBytes: 1 },
+    });
+    expect(result.status).toBe("capped");
+    expect(result.reason).toBe("image budget");
+  });
+
+  it("requires approval for risky typing and blocks when declined", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_RISKY, { normalize: norm });
+    const requests = [];
+    const result = await runTask({
+      model,
+      driver,
+      task: "clean the disk",
+      logger: nullLogger,
+      approval: async (action, reason) => {
+        requests.push({ action, reason });
+        return false;
+      },
+    });
+    expect(result.status).toBe("blocked");
+    expect(requests).toHaveLength(1);
+    expect(requests[0].action.text).toContain("rm -rf");
+    // nothing was executed
+    expect(driver.calls.some((c) => c.kind === "execute" && c.action?.type === "type")).toBe(false);
+  });
+
+  it("executes risky typing after explicit approval", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_RISKY, { normalize: norm });
+    const result = await runTask({
+      model,
+      driver,
+      task: "clean the disk",
+      logger: nullLogger,
+      approval: async () => true,
+    });
+    expect(result.status).toBe("done");
+    expect(driver.calls.some((c) => c.kind === "execute" && c.action?.type === "type")).toBe(true);
+  });
+
+  it("returns error for an empty task", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel([], { normalize: norm });
+    const result = await runTask({ model, driver, task: "   ", logger: nullLogger });
+    expect(result.status).toBe("error");
+    expect(driver.calls).toHaveLength(0);
+  });
+
+  it("survives an executing-driver failure and keeps going", async () => {
+    const driver = createFakeDriver();
+    const orig = driver.execute.bind(driver);
+    driver.execute = async (action) => {
+      if (action.type === "click") throw new Error("click failed");
+      return orig(action);
+    };
+    const model = createFakeModel(
+      [{ action: "click", x: 1, y: 1 }, { action: "done", note: "recovered" }],
+      { normalize: norm },
+    );
+    const result = await runTask({ model, driver, task: "t", logger: nullLogger });
+    expect(result.status).toBe("done");
+  });
+});

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
+  <title>Ozerfly</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Ozerfly</h1>
+    <span id="session-badge" class="badge">…</span>
+    <span id="mode-badge" class="badge hidden">fake model</span>
+  </header>
+
+  <section id="settings">
+    <div class="row">
+      <label for="provider">Provider</label>
+      <select id="provider">
+        <option value="openai">OpenAI</option>
+        <option value="openrouter">OpenRouter</option>
+        <option value="groq">Groq</option>
+        <option value="nvidia">NVIDIA NIM</option>
+        <option value="custom">Custom (OpenAI-compatible)</option>
+      </select>
+    </div>
+    <div class="row" id="custom-url-row" hidden>
+      <label for="baseurl">Base URL</label>
+      <input id="baseurl" type="text" placeholder="https://…/v1" autocomplete="off" />
+    </div>
+    <div class="row">
+      <label for="model">Model</label>
+      <input id="model" type="text" placeholder="vision-capable model name" autocomplete="off" />
+    </div>
+    <div class="row">
+      <label for="apikey">API key</label>
+      <input id="apikey" type="password" placeholder="stored in your OS keychain" autocomplete="off" />
+    </div>
+    <div class="row buttons">
+      <button id="save-key">Save key</button>
+      <button id="clear-key" class="secondary">Forget key</button>
+    </div>
+    <p class="hint" id="key-hint">Keys are encrypted with your OS keychain and never sent anywhere except your chosen model.</p>
+  </section>
+
+  <section id="task-area">
+    <textarea id="task" rows="3" placeholder="What should Ozerfly do on your desktop? (Enter to run, Shift+Enter for a new line)"></textarea>
+    <div class="row buttons">
+      <button id="run">Run</button>
+      <button id="stop" class="danger" disabled>Stop</button>
+    </div>
+    <p class="hint" id="hotkey-hint"></p>
+  </section>
+
+  <section id="approval" class="hidden">
+    <p><strong>Approval needed:</strong> <span id="approval-reason"></span></p>
+    <pre id="approval-action"></pre>
+    <div class="row buttons">
+      <button id="approve">Approve</button>
+      <button id="decline" class="danger">Decline</button>
+    </div>
+  </section>
+
+  <section id="log" aria-live="polite"></section>
+
+  <footer>
+    <p>Ozerfly is an independent project, not affiliated with or endorsed by OpenAI. Skydive is OpenAI's product. <a href="https://github.com/onemanorbit/ozerfly" title="Ozerfly on GitHub">GitHub</a></p>
+  </footer>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

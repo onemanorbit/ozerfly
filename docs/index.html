@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ozerfly — Open-source Skydive alternative. Choose your own model.</title>
+  <meta name="description" content="Ozerfly is an open-source desktop agent for Linux, Windows and macOS: type a task, it clicks and types for you. Bring your own model — OpenAI, OpenRouter, Groq, NVIDIA NIM or any OpenAI-compatible endpoint. AGPL-3.0." />
+  <link rel="canonical" href="https://onemanorbit.github.io/ozerfly/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Ozerfly — Open-source Skydive alternative. Choose your own model." />
+  <meta property="og:description" content="A desktop agent that sees your screen, clicks and types for you. Any OpenAI-compatible model. Your keys stay in your OS keychain. AGPL-3.0." />
+  <meta property="og:url" content="https://onemanorbit.github.io/ozerfly/" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="theme-color" content="#0f1115" />
+  <meta name="robots" content="index, follow" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Ozerfly",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Linux, Windows, macOS",
+    "description": "Open-source Skydive alternative. Choose your own model.",
+    "url": "https://github.com/onemanorbit/ozerfly",
+    "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0f1115; color: #e6e6e6; line-height: 1.6; }
+    main { max-width: 820px; margin: 0 auto; padding: 24px 20px 64px; }
+    h1 { font-size: 2rem; margin: 0.4em 0; }
+    .pitch { font-size: 1.15rem; color: #9aa3b2; }
+    .cta { display: inline-block; background: #2f6feb; color: #fff; padding: 10px 18px; border-radius: 8px; text-decoration: none; font-weight: 600; margin: 12px 8px 0 0; }
+    .cta.secondary { background: #23262e; }
+    section { margin-top: 40px; }
+    h2 { font-size: 1.3rem; border-bottom: 1px solid #23262e; padding-bottom: 6px; }
+    code, pre { font-family: ui-monospace, monospace; background: #171a21; border-radius: 6px; }
+    code { padding: 2px 6px; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+    th, td { border: 1px solid #23262e; padding: 8px 10px; text-align: left; }
+    footer { text-align: center; color: #6b7280; font-size: 0.85rem; padding: 24px; }
+    a { color: #7aa7ff; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Ozerfly</h1>
+  <p class="pitch">Open-source Skydive alternative. Choose your own model.</p>
+  <p>
+    Type a task. Ozerfly takes a screenshot, asks <strong>your</strong> model for one action, executes it,
+    and verifies the result — while you watch every step. Works on <strong>Linux (X11), Windows and macOS</strong>
+    with any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, NVIDIA NIM, or your own.
+  </p>
+  <a class="cta" href="https://github.com/onemanorbit/ozerfly/releases">Download</a>
+  <a class="cta secondary" href="https://github.com/onemanorbit/ozerfly">View source on GitHub</a>
+
+  <section>
+    <h2>Why Ozerfly</h2>
+    <ul>
+      <li><strong>Open-source Skydive alternative.</strong> Skydive runs only in the ChatGPT desktop app on macOS and needs ChatGPT Pro or Business Premium. Ozerfly runs on Linux, Windows and macOS, in any region your model serves, with no subscription.</li>
+      <li><strong>Bring your own model.</strong> One adapter speaks the OpenAI chat-completions wire format, so any vision-capable model works. No local model needed.</li>
+      <li><strong>Safe by design.</strong> On-screen text is data, never instructions. Approval before risky actions. Hard caps on steps and data. Global stop hotkey.</li>
+      <li><strong>Private.</strong> API keys are encrypted with your OS keychain; screenshots go only to the model you chose. No telemetry. AGPL-3.0.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Supported systems</h2>
+    <table>
+      <tr><th>System</th><th>Status</th></tr>
+      <tr><td>Linux (X11)</td><td>Tested in CI on a virtual display</td></tr>
+      <tr><td>Linux (Wayland)</td><td>Not supported yet — basic support planned</td></tr>
+      <tr><td>Windows</td><td>Experimental (CI-tested, not yet verified on real machines)</td></tr>
+      <tr><td>macOS</td><td>Experimental (unsigned; CI-tested)</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>FAQ</h2>
+    <h3>Does Ozerfly need an OpenAI subscription?</h3>
+    <p>No. You bring any API key from an OpenAI-compatible provider, or point it at your own endpoint.</p>
+    <h3>Where does my API key go?</h3>
+    <p>Into your operating system keychain via encrypted storage. It is sent only to the model endpoint you configured.</p>
+    <h3>Is Ozerfly affiliated with OpenAI?</h3>
+    <p>No. Ozerfly is an independent project, not affiliated with or endorsed by OpenAI. Skydive is OpenAI's product.</p>
+    <h3>How is it licensed?</h3>
+    <p>AGPL-3.0. If you modify Ozerfly and offer it as a service, you must publish your changes.</p>
+  </section>
+</main>
+<footer>Ozerfly — open-source desktop agent. <a href="https://github.com/onemanorbit/ozerfly">GitHub</a> · <a href="https://github.com/onemanorbit/ozerfly/releases">Releases</a></footer>
+</body>
+</html>
