@@ -16,7 +16,7 @@ Download a build from [Releases](https://github.com/onemanorbit/ozerfly/releases
 | Linux (X11) | `Ozerfly-*.AppImage` — `chmod +x` and run | experimental (CI-tested on a virtual display) |
 | Linux (Wayland) | not supported yet; please use an X11 session | planned |
 | Windows | `Ozerfly-Setup-*.exe` | experimental (CI-tested) |
-| macOS | `Ozerfly-*.dmg` | experimental (CI-tested, unsigned) |
+| macOS | Intel Mac build (`.dmg` / `.zip`) | **Mac build is coming** — it will be published as soon as a macOS CI runner is available; it is experimental, unsigned and untested on Apple-chip Macs |
 
 Then: pick a provider, paste your API key (it is encrypted with your OS keychain), choose a vision-capable model, and type a task.
 

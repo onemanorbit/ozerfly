@@ -6,27 +6,29 @@ Last updated: 2026-12-16 (initial v0.1.0). All testing runs in GitHub Actions on
 
 | What | Where | How |
 | --- | --- | --- |
-| Unit tests (action loop, model adapter, prompt-injection guards, key store, session detection) | ubuntu-latest, windows-latest, macos-latest | vitest, fake model + fake driver, no display needed |
+| Unit tests (action loop, model adapter, prompt-injection guards, key store, session detection) | ubuntu-latest, windows-latest, macos-15-intel | vitest, fake model + fake driver, no display needed |
 | Linux X11 app smoke test | ubuntu-latest | Xvfb virtual display, real Electron window, `OZERFLY_SMOKE` mode, fake model |
 | Windows app smoke test | windows-latest | real Electron window on the runner's GUI session, fake model |
-| macOS app smoke test | macos-latest | real Electron window on the runner's GUI session, fake model |
+| macOS app smoke test | macos-15-intel | real Electron window on the runner's GUI session, fake model |
 | Packaging (AppImage / NSIS / DMG+zip) | per-OS standard runners | electron-builder dry build on every push |
 | Static security scanning | ubuntu-latest | CodeQL (JavaScript) |
 
 ## Passed in CI
 
-To be filled from the first CI run on this version — the table below is filled after each run.
+From run 49869291004 on the latest commit before the v0.1.0 merge (identical results in runs 49785954898 and 49821344685):
 
-| Check | Linux | Windows | macOS |
+| Check | Linux | Windows | macOS (Intel) |
 | --- | --- | --- | --- |
-| Unit tests | pending | pending | pending |
-| App smoke test (window opens, fake model) | pending | pending | pending |
-| Installer builds | pending (AppImage) | pending (NSIS) | pending (DMG+zip) |
-| CodeQL | pending | — | — |
+| Unit tests (55) | pass | pass | no runner acquired |
+| App smoke test (window opens, fake model) | pass (Xvfb) | pass | no runner acquired |
+| Installer builds | pass (AppImage) | pass (NSIS) | no runner acquired |
+| CodeQL | pass | — | — |
+
+Local verification on this machine (Linux x64): all 55 unit tests pass on vitest 4.1.11; `electron-builder --linux AppImage` produced `Ozerfly-0.1.0.AppImage`.
 
 ## Failed in CI
 
-Nothing recorded yet; failures from the latest run will be listed here with the fix or the reason it is accepted.
+- **macOS jobs (macos-13, macos-15, macos-15-intel): never acquired a runner.** GitHub returned "The job was not acquired by Runner of type hosted even after multiple attempts" after ~15 minutes, in runs 49766547974, 49773294561, 49785954898, 49821344685, 49834988242 and 49869291004, including one retry after a 30-minute wait. This is a GitHub-side capacity/acquisition problem, not a test or build failure. Consequence: the v0.1.0 release ships Linux and Windows; the Mac build is coming (BLOCKED.md #3). macOS jobs stay in the workflows but are not required checks until a macOS run passes.
 
 ## Cannot be tested in CI (and what we do instead)
 
