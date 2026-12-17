@@ -81,6 +81,34 @@ jobs:
           OZERFLY_TEST_SCALE=1 npx electron tests/real/harness.js 2>&1 | tee real-driver.log
           grep -q OZERFLY_REAL_DRIVER_OK real-driver.log
 
+  e2e:
+    name: e2e (packaged app + keychain)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install X11, real keychain, window manager and Electron runtime libs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb openbox dbus-x11 gnome-keyring libnss3 libatk-bridge2.0-0 libatk1.0-0 libgtk-3-0 libgbm1 libxss1 libasound2t64 || sudo apt-get install -y --no-install-recommends libasound2
+      - name: Build the AppImage
+        run: npx electron-builder --linux AppImage --publish never
+      # End-to-end: the PACKAGED app, a real OS keychain (dbus + gnome-keyring),
+      # a window manager and a local mock model server. Saves a key through the
+      # UI, runs a task, clicks Approve, asserts text + Enter arrive in another
+      # window. See tests/e2e/e2e.js.
+      - name: Run e2e (packaged app + keychain + WM + mock model)
+        run: |
+          set -euo pipefail
+          APPIMAGE="$(ls dist/Ozerfly-*.AppImage | head -1)"
+          echo "e2e appimage: $APPIMAGE"
+          xvfb-run -a -s "-screen 0 1280x800x24" tests/e2e/run-ci.sh "$APPIMAGE"
+
   smoke-artifacts:
     name: package dry-run (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

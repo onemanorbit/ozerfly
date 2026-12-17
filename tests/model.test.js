@@ -87,6 +87,48 @@ describe("callModel", () => {
     const fetchImpl = vi.fn(async () => { throw new Error("ECONNREFUSED"); });
     await expect(callModel({ ...base, messages: [], fetchImpl })).rejects.toThrow(/network error/);
   });
+
+  function hangingFetch() {
+    return vi.fn((_url, init) => new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => {
+        const err = new Error("The operation was aborted");
+        err.name = "AbortError";
+        reject(err);
+      });
+    }));
+  }
+
+  it("times out a request that never answers", async () => {
+    const fetchImpl = hangingFetch();
+    await expect(
+      callModel({ ...base, messages: [], fetchImpl, timeoutMs: 50 }),
+    ).rejects.toThrow(/timed out/);
+  });
+
+  it("cancels an in-flight request when the caller's signal aborts", async () => {
+    const controller = new AbortController();
+    const fetchImpl = hangingFetch();
+    const p = callModel({ ...base, messages: [], fetchImpl, signal: controller.signal });
+    setTimeout(() => controller.abort(), 30);
+    await expect(p).rejects.toThrow(/cancelled/);
+  });
+
+  it("refuses to start a request when the signal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetchImpl = hangingFetch();
+    await expect(
+      callModel({ ...base, messages: [], fetchImpl, signal: controller.signal }),
+    ).rejects.toThrow(/cancelled/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("passes an abort signal to fetch so the socket is really released", async () => {
+    const fetchImpl = mockFetch({ choices: [{ message: { content: "ok" } }] });
+    await callModel({ ...base, messages: [], fetchImpl, signal: new AbortController().signal });
+    const [, init] = fetchImpl.mock.calls[0];
+    expect(init.signal).toBeDefined();
+  });
 });
 
 describe("provider presets", () => {

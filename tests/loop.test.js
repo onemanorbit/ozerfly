@@ -181,6 +181,62 @@ describe("action loop", () => {
     expect(driver.calls.some((c) => c.kind === "execute" && c.action?.type === "type")).toBe(true);
   });
 
+  it("reports 'stopped' when Stop cancels an in-flight model request", async () => {
+    const driver = createFakeDriver();
+    const controller = new AbortController();
+    let seenSignal = null;
+    const model = {
+      normalize: norm,
+      decide({ signal }) {
+        seenSignal = signal;
+        controller.abort(); // user presses Stop while the request is in flight
+        return Promise.reject(new Error("model request cancelled"));
+      },
+    };
+    const result = await runTask({
+      model,
+      driver,
+      task: "t",
+      logger: nullLogger,
+      signal: controller.signal,
+    });
+    expect(result.status).toBe("stopped");
+    expect(seenSignal).toBe(controller.signal);
+    expect(driver.calls.some((c) => c.kind === "execute")).toBe(false);
+  });
+
+  it("drops an action that was approved but not yet executed when Stop arrives", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_SUCCESS, { normalize: norm });
+    const controller = new AbortController();
+    const result = await runTask({
+      model,
+      driver,
+      task: "t",
+      logger: nullLogger,
+      signal: controller.signal,
+      approval: async () => {
+        controller.abort(); // Stop pressed while the approval dialog was open
+        return true;
+      },
+    });
+    expect(result.status).toBe("stopped");
+    expect(driver.calls.some((c) => c.kind === "execute")).toBe(false);
+  });
+
+  it("stops immediately when the signal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const result = await runTask({
+      model: createFakeModel(SCRIPT_SUCCESS, { normalize: norm }),
+      driver: createFakeDriver(),
+      task: "t",
+      logger: nullLogger,
+      signal: controller.signal,
+    });
+    expect(result.status).toBe("stopped");
+  });
+
   it("returns error for an empty task", async () => {
     const driver = createFakeDriver();
     const model = createFakeModel([], { normalize: norm });

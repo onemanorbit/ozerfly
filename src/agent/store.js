@@ -15,7 +15,8 @@ export function createKeyStore({ safeStorage, fs, userDataPath }) {
   function readAll() {
     try {
       const raw = fs.readFileSync(file());
-      return JSON.parse(safeStorage.decryptString(raw).toString("utf8"));
+      // safeStorage.decryptString always returns a string.
+      return JSON.parse(safeStorage.decryptString(raw));
     } catch {
       return {};
     }
@@ -23,7 +24,9 @@ export function createKeyStore({ safeStorage, fs, userDataPath }) {
 
   function writeAll(data) {
     check();
-    const json = Buffer.from(JSON.stringify(data), "utf8");
+    // safeStorage.encryptString only accepts a string (it throws on anything
+    // else, exactly like the real Electron implementation).
+    const json = JSON.stringify(data);
     fs.mkdirSync(userDataPath(), { recursive: true });
     fs.writeFileSync(file(), safeStorage.encryptString(json));
   }

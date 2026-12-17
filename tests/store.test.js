@@ -3,11 +3,28 @@ import { createKeyStore, createSettingsStore, redactConfig } from "../src/agent/
 
 function makeDeps() {
   const files = new Map();
+  // Mirrors the real Electron safeStorage contract: encryptString takes a
+  // string and throws on anything else; decryptString takes a Buffer and
+  // returns a string.
   const safeStorage = {
     isEncryptionAvailable: () => true,
-    encryptString: (buf) =>
-      Buffer.concat([Buffer.from("enc:"), Buffer.from(buf.toString("base64"))]),
-    decryptString: (buf) => Buffer.from(buf.subarray(4).toString("utf8"), "base64"),
+    encryptString: (text) => {
+      if (typeof text !== "string") {
+        throw new TypeError(
+          "Failed to execute 'encryptString' on 'SafeStorage': parameter 1 is not of type 'String'.",
+        );
+      }
+      const payload = Buffer.from(text, "utf8").toString("base64");
+      return Buffer.concat([Buffer.from("enc:"), Buffer.from(payload, "utf8")]);
+    },
+    decryptString: (buf) => {
+      if (!Buffer.isBuffer(buf)) {
+        throw new TypeError(
+          "Failed to execute 'decryptString' on 'SafeStorage': parameter 1 is not of type 'Buffer'.",
+        );
+      }
+      return Buffer.from(buf.subarray(4).toString("utf8"), "base64").toString("utf8");
+    },
   };
   const fs = {
     readFileSync: (p) => {
@@ -53,6 +70,18 @@ describe("key store", () => {
     const d = makeDeps();
     const store = createKeyStore(d);
     expect(store.load()).toBeNull();
+  });
+
+  it("rejects Buffer input like real safeStorage (v0.1.1 regression)", () => {
+    const d = makeDeps();
+    // The real Electron safeStorage throws on non-strings; the fake must too,
+    // and the store must never pass a Buffer to encryptString.
+    expect(() => d.safeStorage.encryptString(Buffer.from("{}"))).toThrow(
+      /not of type 'String'/,
+    );
+    const store = createKeyStore(d);
+    expect(() => store.save({ apiKey: "sk-1" })).not.toThrow();
+    expect(store.load().apiKey).toBe("sk-1");
   });
 });
 

@@ -1,31 +1,30 @@
-# STATUS.md — session state (2026-12-17)
+# STATUS.md — session state (2026-12-17, v0.1.2 work)
 
 ## Current state
 
-- **v0.1.0 is marked pre-release with a do-not-use warning** at the top of its release notes (it is broken with a real model: `[object Object]` screenshot, dead key names, broken scrolling).
-- **v0.1.1 IS PUBLISHED:** https://github.com/onemanorbit/ozerfly/releases/tag/v0.1.1 (PR #10 merged as 2b83d61, tag `v0.1.1`, release run 50041833487, success).
-  - Assets (no spaces in names): `Ozerfly-0.1.1.AppImage`, `Ozerfly-Setup-0.1.1.exe`, `Ozerfly-0.1.1.dmg`, `Ozerfly-0.1.1.zip`, `checksums.txt`.
-  - Published checksums verified by downloading every asset and running `sha256sum -c checksums.txt`: all OK; names match the release assets exactly.
-  - Release job also ran the real-driver test on Linux (passed) before packaging.
-- Fixes in v0.1.1:
-  1. Screenshot: `thumbnail.isEmpty()` check + `thumbnail.toPNG().toString("base64")`; model coordinates clamped to the PNG pixel size (no more `[object Object]`).
-  2. Keys: names mapped to real nut-js `Key` members (`enter`→`Key.Return`, escape with `Key.Escape === 0` handled, arrows, delete, digits, letters, modifiers incl. platform `cmd`), every key released after pressing (even on failure).
-  3. Scroll: `mouse.scrollUp` / `mouse.scrollDown`.
-  4. Approval: asks before every click, key press and typing by default; a clearly labelled checkbox in the app turns per-action prompts off (risky typing still asks when off). Ozerfly hides its window while capturing and acting, shows it only for approvals and after the task.
-  5. HiDPI: screenshot-pixel → nut-js coordinate mapping, verified at `--force-device-scale-factor=2` in CI.
-  6. New real-driver test `tests/real/harness.js`: real PNG screenshot of the screen (colour-change check), click, typing, Enter, Ctrl+A + release check, button click, scroll — run on Linux/Xvfb (scale 1 + 2) and Windows in CI and in the release Linux build.
-  7. README, website (docs/index.html), SECURITY.md, LAUNCH drafts and TESTING.md updated to match the code; installer names have no spaces (`Ozerfly-0.1.1.AppImage`, `Ozerfly-Setup-0.1.1.exe`, `Ozerfly-0.1.1.dmg`, `Ozerfly-0.1.1.zip`); release job verifies `checksums.txt` names equal the published files and verifies hashes.
-- Version bumped to 0.1.1 in package.json / package-lock.
-- v0.1.1 PR CI run 50039333957: all required checks green (unit tests on ubuntu/windows/macos-15-intel, real-driver tests on ubuntu scale 1 + 2 and Windows, smoke, packaging, CodeQL). One macOS packaging flake (`hdiutil: couldn't eject disk2 - Resource busy`) passed on rerun.
+- **v0.1.1 is marked pre-release with a do-not-use warning** (it could not save an API key: `safeStorage.encryptString` was given a Buffer; the real Electron API only accepts strings).
+- **v0.1.2 work in progress** on branch `fix/v0.1.2-keychain-e2e-timeout` (PR pending):
+  1. `src/agent/store.js` passes the JSON string to `safeStorage.encryptString`; the test fake throws on non-strings like the real one, with a regression test.
+  2. New packaged-app e2e test (`tests/e2e/e2e.js` + `tests/e2e/run-ci.sh`, new CI job `e2e (packaged app + keychain)`): the packaged AppImage runs on Xvfb with a real keychain (private dbus + gnome-keyring, isolated temp HOME, empty-password unlocked keyring), openbox, and a local mock OpenAI-compatible server; it saves a key through the UI, runs a task, clicks Approve, and asserts the text + Enter arrive in another window and the key is encrypted on disk. **Runs in CI only — never on a real display** (owner instruction; it injects real input).
+  3. Model requests have a 60 s timeout and accept an abort signal; Stop (button/hotkey) cancels an in-flight request, resolves a pending approval as "no", interrupts `wait`, and drops any approved-but-unexecuted action.
+  4. Pro waitlist link https://tally.so/r/jeMoq9 added to README and website with a privacy note.
+- Unit tests: 104 passing locally (Linux). The e2e and the full CI matrix run on GitHub only.
+- Version bumped to 0.1.2. Release only after all CI checks (including the new e2e job) pass; then tag `v0.1.2`, watch the Release workflow, verify assets/checksums.
 
-## What is left (BUILD.md order, after v0.1.1 release)
+## Owner instructions in force
 
-1. **Pro waitlist** (after release): pinned GitHub issue + "Join the Pro waitlist" links in README/website → Tally form https://tally.so/r/jeMoq9; Pro planned, not available, unlocks at 50 sign-ups, $29/month.
-2. **Demo GIF** in a virtual display with a real vision model — blocked: no NVIDIA key, no sudo for Xvfb/ffmpeg on the old dev machine (here a real X display exists, but no key). BLOCKED.md #1/#2.
-3. **Voice commands**, **saved tasks**, **local MCP server**, plugin packaging, **built-in Claude/Gemini providers** — not started (owner instruction: no other features while fixing v0.1.1).
-4. Optional: Apple-chip Mac build when a runner is available; npm publish; signing certs; real-machine verification of Linux/Windows/macOS.
+- Never run the app or e2e tests on the owner's real display; virtual display (Xvfb) + temporary HOME only; if Xvfb is unavailable locally, run those tests in GitHub CI only (it is: Xvfb is not installed on the owner's machine and must not be installed there).
+- No other features while fixing v0.1.2.
+- Release v0.1.2 only after these tests pass. Stop and report when done.
+
+## What is left after v0.1.2
+
+1. Demo GIF in a virtual display with a real vision model — blocked: no NVIDIA key, no Xvfb/ffmpeg on the owner's machine (BLOCKED.md).
+2. Voice commands, saved tasks, local MCP server, plugin packaging, built-in Claude/Gemini providers — not started (owner: no other features).
+3. Pro waitlist pinned GitHub issue + launch posts — owner-side, after release.
+4. Apple-chip macOS build when a runner is available; npm publish; signing; real-machine verification.
 
 ## Notes
 
-- Release workflow order: CI green → merge PR #10 (squash) → `git tag v0.1.1` + push tag → Release workflow builds AppImage, Setup exe, DMG/zip, verifies checksums, publishes.
-- No secrets in the repo; CI uses the fake model only.
+- Keyring recipe verified locally with a probe (safeStorage encrypt/decrypt round-trip true under `dbus-run-session` + `gnome-keyring-daemon --start --components=secrets -C <isolated dir>` + `printf "" | gnome-keyring-daemon --unlock`), using an isolated HOME so the owner's real keyring was never touched. The full e2e itself was not run on the owner's display; it runs in CI.
+- Release workflow order: CI green (incl. e2e) → merge PR → `git tag v0.1.2` + push → Release workflow builds, verifies checksums, publishes.
