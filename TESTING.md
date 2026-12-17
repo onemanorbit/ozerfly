@@ -33,6 +33,8 @@ PR #10 CI run 50037995886 (v0.1.1):
 
 Local verification on this machine (Linux x64, real X11 display): unit tests 96/96 passed; `tests/real/harness.js` passed at scale 1 (1366x768) and HiDPI scale 2 (screenshot 1366x768 px, display 683x384 DIP); `electron-builder --linux AppImage` produced `Ozerfly-0.1.1.AppImage`.
 
+Release run 50041833487 (tag `v0.1.1`): all three builds (AppImage, NSIS Setup exe, Intel DMG + zip) succeeded; the Linux leg ran the real-driver test before packaging (passed); the release job verified installer names have no whitespace, `checksums.txt` names match the published files exactly, and `sha256sum -c` passed for all four assets.
+
 Release run 50032262683 (tag `v0.1.0`): unit tests 55/55 and packaging passed on Linux, Windows and Intel macOS; the v0.1.0 app was later found broken with a real model (see below) and v0.1.1 fixes those bugs.
 
 ## Failed in CI
