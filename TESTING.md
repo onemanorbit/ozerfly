@@ -15,20 +15,22 @@ Last updated: 2026-12-16 (initial v0.1.0). All testing runs in GitHub Actions on
 
 ## Passed in CI
 
-From run 49869291004 on the latest commit before the v0.1.0 merge (identical results in runs 49785954898 and 49821344685):
+Release run 50032262683 (tag `v0.1.0`):
 
-| Check | Linux | Windows | macOS (Intel) |
+| Check | Linux | Windows | macOS (Intel, macos-15-intel) |
 | --- | --- | --- | --- |
-| Unit tests (55) | pass | pass | no runner acquired |
-| App smoke test (window opens, fake model) | pass (Xvfb) | pass | no runner acquired |
-| Installer builds | pass (AppImage) | pass (NSIS) | no runner acquired |
+| Unit tests (55) | pass | pass | pass |
+| App smoke test (window opens, fake model) | pass (Xvfb) | pass | pass |
+| Installer builds | pass (AppImage) | pass (NSIS `Setup.exe`) | pass (DMG + zip) |
 | CodeQL | pass | — | — |
+
+PR CI run 50030652304 (same commit, pre-merge): Linux, Windows and CodeQL passed; the two macOS (Intel) jobs waited in the queue and were reported as failed at 15m ("not acquired by Runner") — runner availability is intermittent.
 
 Local verification on this machine (Linux x64): all 55 unit tests pass on vitest 4.1.11; `electron-builder --linux AppImage` produced `Ozerfly-0.1.0.AppImage`.
 
 ## Failed in CI
 
-- **macOS jobs (macos-13, macos-15, macos-15-intel): never acquired a runner.** GitHub returned "The job was not acquired by Runner of type hosted even after multiple attempts" after ~15 minutes, in runs 49766547974, 49773294561, 49785954898, 49821344685, 49834988242 and 49869291004, including one retry after a 30-minute wait. This is a GitHub-side capacity/acquisition problem, not a test or build failure. Consequence: the v0.1.0 release ships Linux and Windows; the Mac build is coming (BLOCKED.md #3). macOS jobs stay in the workflows but are not required checks until a macOS run passes.
+- **macOS runner acquisition is intermittent.** GitHub returned "The job was not acquired by Runner of type hosted even after multiple attempts" after ~15 minutes in runs 49766547974, 49773294561, 49785954898, 49821344685, 49834988242, 49869291004 and 50030652304 (macos-13, macos-15 and macos-15-intel), including one retry after a 30-minute wait. The `v0.1.0` release run did acquire the Intel runner and built the Mac DMG+zip. Apple-chip runners (macos-15 / macos-13) were never acquired, so there is no Apple-chip build yet; the Intel build is labelled experimental and untested on Apple-chip Macs. macOS (Intel) jobs are required checks again after passing in the release run.
 
 ## Cannot be tested in CI (and what we do instead)
 

@@ -1,38 +1,32 @@
-# STATUS.md — session state at stop (2026-12-16)
+# STATUS.md — session state (2026-12-17)
 
-## Exact point where work stopped
+## Current state
 
-- Branch: `fix/ci-test-bugs-docs` (open as **PR #8** to `main`, https://github.com/onemanorbit/ozerfly/pull/8). Everything below is committed and pushed to this branch. **PR #8 is NOT merged. No release was tagged or published. No CI runs are being watched.**
+- **v0.1.0 IS PUBLISHED:** https://github.com/onemanorbit/ozerfly/releases/tag/v0.1.0 (tag `v0.1.0`, release run 50032262683, success).
+  - Assets: `Ozerfly-0.1.0.AppImage` (Linux X11), `Ozerfly.Setup.0.1.0.exe` (Windows), `Ozerfly-0.1.0.dmg` + `Ozerfly-0.1.0-mac.zip` (Intel Mac), `checksums.txt` with an entry for all four.
+- **PR #8 merged** into `main` (squash, 1713aaf); `fix/ci-test-bugs-docs` is merged.
+- **macOS build passed** in the release run (macos-15-intel runner was acquired): unit tests + DMG/zip build. macOS Intel jobs are **required checks again** (`test (macos-15-intel)`, `package dry-run (macos-15-intel)`), and the release notes/README describe the Intel Mac build as experimental, unsigned, untested on Apple-chip Macs with an Apple-chip build coming.
+- **Apple-chip runners (macos-15 / macos-13) were never acquired** — Apple-chip build is still "coming" (BLOCKED.md #3).
+- Release notes/README wording matches the shipped state (all three platforms in this release).
 
-## What is done
+## What was done (whole project so far)
 
-- **Product code (v0.1.0, complete):** Electron desktop agent — screenshot → model decides one action → execute → verify loop with hard caps (25 steps, ~40 MiB screenshots/task), global stop hotkey (`Ctrl/Cmd+Alt+S`), approval gates for risky typing, on-screen text treated as data (prompt-injection defences, tested), OpenAI-compatible provider adapter (OpenAI/OpenRouter/Groq/NVIDIA/custom presets) with vision, keys encrypted via OS keychain (safeStorage), Wayland detected and refused with a clear message, fake model (`OZERFLY_FAKE=1`) for demos/CI.
-- **Tests:** 55 unit tests, all passing locally on vitest 4.1.11; green in CI on **ubuntu-latest and windows-latest** (unit + Xvfb smoke + package dry-run) and **CodeQL**.
-- **Security:** every critical/high Dependabot alert fixed (electron 42.11.16, vitest 4.1.11, electron-builder 26.15.0, tar override 8.0.2); remaining 21 moderates documented in SECURITY.md (none dismissed). Secret scanning, push protection, Dependabot, CodeQL enabled. Branch protection on `main`: PRs only, all checks required, admins enforced.
-- **Infra/docs:** repo created (`onemanorbit/ozerfly`, public, AGPL-3.0); topics set; GitHub Pages live (https://onemanorbit.github.io/ozerfly/, SEO'd, in `docs/`); README/BUILD/GAPS/DECISIONS/TESTING/SECURITY/BLOCKED/LAUNCH( drafts)/CLA draft complete; CI + release workflows with SHA-pinned Actions and Dependabot (pin strategy); electron-builder packaging verified locally (AppImage built successfully; NSIS/DMG built in CI dry-runs).
-- **Not started:** demo GIF, voice, saved tasks, MCP server, Claude/Gemini native providers.
+- Electron desktop agent (v0.1.0): screenshot → one model action → execute → verify loop; caps (25 steps, 40 MiB screenshots); global stop hotkey; approval gates for risky typing; screen text as data; OpenAI-compatible provider adapter; OS-keychain key storage; Wayland refused with clear message; fake model for demos/CI.
+- 55 unit tests (pass on all three OS runners in the release run), Electron smoke test on Xvfb (Linux), packaging dry-runs on all OSes, CodeQL.
+- All critical/high Dependabot alerts fixed; 21 moderates documented in SECURITY.md; secret scanning, push protection, Dependabot, CodeQL, branch protection (macOS required again) enabled.
+- Repo `onemanorbit/ozerfly`: AGPL-3.0, topics, description, GitHub Pages (https://onemanorbit.github.io/ozerfly/), README/GAPS/DECISIONS/TESTING/SECURITY/BLOCKED/LAUNCH drafts/CLA draft.
 
-## What is left
+## What is left (BUILD.md order)
 
-1. **Merge PR #8** (all non-macOS checks are green; macOS checks are red only because GitHub never assigned a macOS runner — see below). Suggested: `gh pr merge 8 --squash --repo onemanorbit/ozerfly`
-2. **Publish the first release:** `git tag v0.1.0 && git push origin v0.1.0`. The release workflow builds the AppImage + NSIS exe and (if a macOS runner is assigned) the Intel Mac DMG/zip, verifies checksums cover every installer, and publishes the release with `checksums.txt`. Per the owner's branching rules: if the macOS job again gets no runner within 30 minutes, the Linux+Windows release still publishes (the release job is gated on *failures*, not cancellations); if any build genuinely *fails*, nothing is released.
-3. **macOS problem:** Apple-chip (`macos-13`, `macos-15`) **and** Intel (`macos-15-intel`) jobs were cancelled ~5 times with "The job was not acquired by Runner of type hosted even after multiple attempts" (runs 49766547974, 49773294561, 49785954898, 49821344685, 49834988242 — the last included one retry after a 30-minute wait). It is a GitHub-side capacity/acquisition issue, not a code or build failure. Current workflows use `macos-15-intel` only. README and release notes already label the Mac build as Intel, experimental, unsigned, untested on Apple-chip Macs, with an Apple-chip build coming.
-4. **After the release (BUILD.md priority order):** demo GIF (blocked — see BLOCKED.md #1/#2), voice (push-to-talk, local Whisper or BYO endpoint), saved tasks, MCP server, Claude/Gemini native providers.
-5. **Also pending:** Pro waitlist issue + README/website links (Tally form https://tally.so/r/jeMoq9 + pinned GitHub issue; BUILD.md has the full spec) — to be done after the release; 21 moderate Dependabot alerts monitored (documented in SECURITY.md).
+1. **Pro waitlist** (after release): pinned GitHub issue + "Join the Pro waitlist" links in README and website → Tally form https://tally.so/r/jeMoq9; state Pro planned, not available, unlocks at 50 sign-ups, $29/month, privacy note; issue as second option.
+2. **Demo GIF** in a virtual display with a real vision model — blocked: no NVIDIA key found anywhere, no sudo to install Xvfb/ffmpeg (BLOCKED.md #1/#2).
+3. **Voice commands** (push-to-talk; local Whisper or Whisper-compatible endpoint with user key; confirm/edit transcript; mocked tests; experimental; never save audio).
+4. **Saved tasks** that can be replayed.
+5. **Local MCP server**, then plugin packaging for ChatGPT/Codex and Claude (check official specs first; approvals/caps/hotkey enforced inside Ozerfly; no network exposure by default; directory listing drafts only).
+6. **Built-in Claude (Anthropic Messages API) and Gemini providers** with image input, mocked tests, experimental until real keys.
+7. Optional: Apple-chip Mac build when a runner is available; npm publish (owner npm account); signing certs; real-machine verification.
 
-## Next command to run
+## Notes
 
-```bash
-gh pr merge 8 --squash --repo onemanorbit/ozerfly   # merge PR #8 (all green except macOS runner starvation)
-git checkout main && git pull
-git tag v0.1.0 && git push origin v0.1.0            # triggers the release build + GitHub Release
-gh run watch --repo onemanorbit/ozerfly $(gh run list --repo onemanorbit/ozerfly --workflow Release --limit 1 --json databaseId --jq '.[0].databaseId')
-```
-
-If the release run shows macOS cancelled with "not acquired by Runner": per the owner's instruction, Linux+Windows still release; retry macOS once with `gh run rerun <run-id> --failed` after 30 minutes, otherwise record it in BLOCKED.md and move on to the post-release work.
-
-## Known limits / honesty notes
-
-- All platforms remain labelled **experimental** ("Early release: tested in CI, not yet verified on real machines") — no real-machine verification has happened.
-- npm package `ozerfly` is named but not published (needs owner's npm account — BLOCKED.md #4).
-- No secrets were committed: no API keys exist in the repo; CI uses the fake model only; the NVIDIA key (if it exists) was never found nor needed.
+- No secrets in the repo; CI uses the fake model only.
+- Docs PR for the post-release state is on branch `docs/post-release-v0.1.0` (README macOS row, TESTING.md results, DECISIONS #23, BLOCKED #3, STATUS.md).
