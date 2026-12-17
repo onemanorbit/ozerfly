@@ -9,18 +9,22 @@ permissions:
 
 jobs:
   build:
-    name: build (${{ matrix.os }})
+    name: build (${{ matrix.aname }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             targets: "--linux AppImage"
+            aname: linux
           - os: windows-latest
             targets: "--win nsis"
-          - os: macos-latest
+            aname: windows
+          - os: macos-15-intel
             targets: "--mac dmg zip"
+            aname: macos-x64
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -44,12 +48,12 @@ jobs:
           cd dist
           for f in *.AppImage *.exe *.dmg *.zip; do
             [ -e "$f" ] || continue
-            sha256sum "$f" >> checksums-${{ runner.os }}.txt
+            sha256sum "$f" >> checksums-${{ matrix.aname }}.txt
           done
-          cat checksums-${{ runner.os }}.txt
+          cat checksums-${{ matrix.aname }}.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ozerfly-${{ runner.os }}
+          name: ozerfly-${{ matrix.aname }}
           path: |
             dist/*.AppImage
             dist/*.exe
@@ -60,6 +64,9 @@ jobs:
 
   release:
     needs: build
+    # Release proceeds when builds succeeded; a cancelled leg (no runner
+    # available) does not block the other platforms. A real build failure does.
+    if: ${{ always() && !contains(needs.build.result, 'failure') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -68,8 +75,42 @@ jobs:
         with:
           merge-multiple: true
           path: dist
-      - name: Combine checksums
-        run: cat dist/checksums-*.txt > dist/checksums.txt
+      - name: Combine checksums and verify every installer is covered
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat dist/checksums-*.txt > dist/checksums.txt
+          test -s dist/checksums.txt || { echo "FATAL: dist/checksums.txt is missing or empty"; exit 1; }
+          entries=$(grep -cE '\.(AppImage|exe|dmg|zip)$' dist/checksums.txt || true)
+          installers=$(find dist -type f \( -name '*.AppImage' -o -name '*.exe' -o -name '*.dmg' -o -name '*.zip' \) | wc -l)
+          echo "installer files: $installers, checksum entries: $entries"
+          [ "$entries" -eq "$installers" ] || { echo "FATAL: checksums.txt does not have an entry for every installer"; exit 1; }
+          grep -qE '\.AppImage$' dist/checksums.txt || { echo "FATAL: no AppImage checksum"; exit 1; }
+          grep -qE '\.exe$' dist/checksums.txt || { echo "FATAL: no Windows exe checksum"; exit 1; }
+          cat dist/checksums.txt
+      - name: Compose release notes
+        shell: bash
+        run: |
+          {
+            echo "Ozerfly ${{ github.ref_name }} — open-source Skydive alternative. Choose your own model."
+            echo
+            echo "## Downloads"
+            echo "- Linux: \`.AppImage\` (X11; Wayland not supported yet)"
+            echo "- Windows: \`-Setup.exe\` (experimental)"
+            if ls dist/*.dmg >/dev/null 2>&1; then
+              echo "- macOS: \`.dmg\` / \`.zip\` for Intel Macs (experimental, unsigned, untested on Apple-chip Macs). An Apple-chip build is coming."
+            else
+              echo "- macOS: **Mac build is coming.** No macOS CI runner was available for this release; the Intel Mac build will be added once it passes in CI."
+            fi
+            echo
+            echo "Verify with \`checksums.txt\` (SHA-256)."
+            echo
+            echo "## Notes"
+            echo "- Early release: tested in CI, not yet verified on real machines. All platforms are labelled experimental."
+            echo "- Bring your own model: any OpenAI-compatible endpoint. Your key stays in your OS keychain."
+            echo "- No Ozerfly server. Screenshots and commands go only to the AI provider you choose."
+          } > "${{ github.workspace }}/release-notes.md"
+          cat "${{ github.workspace }}/release-notes.md"
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
@@ -78,17 +119,5 @@ jobs:
             dist/*.dmg
             dist/*.zip
             dist/checksums.txt
-          body: |
-            Ozerfly ${{ github.ref_name }} — open-source Skydive alternative. Choose your own model.
-
-            ## Downloads
-            - Linux: `.AppImage` (X11; Wayland not supported yet)
-            - Windows: `-Setup.exe` (experimental)
-            - macOS: `.dmg` / `.zip` (experimental, unsigned)
-
-            Verify with `checksums.txt` (SHA-256).
-
-            ## Notes
-            - Bring your own model: any OpenAI-compatible endpoint. Your key stays in your OS keychain.
-            - Platforms not yet verified on real machines are marked experimental.
+          body_path: release-notes.md
           generate_release_notes: true

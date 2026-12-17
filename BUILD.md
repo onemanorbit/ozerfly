@@ -32,10 +32,11 @@ The NVIDIA key is already set up. Use a vision-capable model for the desktop age
 As of December 2026 Skydive is macOS only, needs ChatGPT Pro or Business Premium, and Pro users in the EEA, UK and Switzerland do not get it. Ozerfly runs on Linux, Windows and macOS, in any region the chosen model serves, with no ChatGPT plan. Recheck these facts before publishing them.
 
 ## Monetization (same model as Rakazo)
-- Free: self-hosted, own model or API key, open source.
-- One paid hosted plan at launch: Pro, $15/month or $144/year, including model usage up to a monthly cap. Set the cap so model and hosting cost stay under 40% of the price, using measured cost per task. Add higher tiers only when users hit the cap.
+- Free: self-hosted, own model or API key, open source. Ozerfly stays free for now: do not build the Pro service, checkout or hosting yet.
+- Planned hosted plan (not available): Pro, $29/month or $290/year, including model usage up to a monthly cap. Set the cap so model and hosting cost stay under 40% of the price, using measured cost per task. Add higher tiers only when users hit the cap. On the product side, prioritise saved tasks that can be replayed.
+- Pro waitlist (after the first release is published): "Join the Pro waitlist" in the README and website points to the Tally form https://tally.so/r/jeMoq9, with the pinned GitHub issue as a second option (the issue asks people to add a thumbs-up to the first post and click Subscribe). State that Pro is planned, not available yet, unlocks at 50 sign-ups, with a planned price of $29/month. Privacy note: emails are collected through Tally, used only to contact people about Pro, and deleted on request. Never put collected emails in the repo.
 - Never serve paying users on the NVIDIA trial API key; it is for development and testing only. The hosted plan needs a production model API.
-- Build the hosted service, plan limits and billing code in test mode only. Do not buy hosting, open a payment account or take real money: list those steps in BLOCKED.md for the owner.
+- Build the hosted service, plan limits and billing code in test mode only, when work on Pro starts. Do not buy hosting, open a payment account or take real money: list those steps in BLOCKED.md for the owner.
 - Show no paid plan as available until it actually works.
 
 ## Licence
@@ -69,13 +70,29 @@ As of December 2026 Skydive is macOS only, needs ChatGPT Pro or Business Premium
 
 Later, in order: basic Wayland support (only after X11 works, tested with a headless compositor), voice.
 
+## Priorities (owner-set order)
+1. Publish the first working release before any new features.
+2. Record a real demo GIF in a virtual display using a real vision model, never the fake one, and add it to the README.
+3. Add voice commands (see Voice), before saved tasks.
+4. Build saved tasks that can be replayed.
+5. Add a local MCP server so other AI apps can use Ozerfly, then plugin packaging for ChatGPT/Codex and Claude. Check the current official specs before building. Approval prompts, step limits and the stop hotkey must be enforced inside Ozerfly so a calling app cannot bypass them. No network exposure by default. Prepare directory listing drafts (LAUNCH.md) but do not submit them.
+
+## Voice (after the first release and demo GIF, before saved tasks)
+- Push-to-talk only. Never always-on listening. Audio is never saved.
+- Two options: a local Whisper model that runs on the user's computer (downloaded only when the user chooses it), and a Whisper-compatible endpoint with the user's own key.
+- Show the transcribed text and let the user confirm or edit it before anything runs.
+- Keep all existing approval prompts and the stop hotkey.
+- Add mocked tests and mark voice experimental.
+- README says clearly where audio is sent in each option.
+- Once local Whisper voice is working and tested, add to README and website: "No Ozerfly server. With local Whisper, your voice never leaves your computer." Next to it, state that screenshots and commands are sent to the AI provider the user chooses, under that provider's data policy. Before publishing that line, check the code for telemetry or other data sent elsewhere and remove it. Do not claim that all data stays private. If a Pro hosted service is built later, revise this line.
+
 ## Before writing code
 Read the READMEs and open issues of github.com/BOT-HARI-01/opendive and github.com/ThinkFlowLab/openSkydive. Write GAPS.md: three complaints or missing features that users actually report. Choose which one version 0.1 should solve best. Do not copy their code without keeping the licence and attribution.
 
 ## Quality
 - Tests for the action loop using a fake model and a virtual display.
 - CI that runs tests and builds an AppImage, a Windows installer and a macOS app.
-- README: one-line pitch, install command, real demo GIF, supported systems, known limits. No invented stars, users or benchmarks.
+- README: one-line pitch, install command, supported systems, known limits. No invented stars, users or benchmarks. Label the whole release "Early release: tested in CI, not yet verified on real machines." — Windows and macOS stay experimental, and so does Linux until it is verified on a real desktop. Never advertise a feature or plan before it works.
 
 ## Testing (cloud only)
 - All testing happens in GitHub Actions on free standard runners for public repos. Spend no money; the owner's laptop is never used for tests.
@@ -83,6 +100,10 @@ Read the READMEs and open issues of github.com/BOT-HARI-01/opendive and github.c
 - CI uses a fake model only. No API key is ever required, exposed or used in CI.
 - TESTING.md lists what passed, what failed and what cannot be tested in CI.
 - Anything not verified on a real machine stays marked experimental in the README and docs.
+- Runner labels must stay current: replace retired labels (macos-13 is retired — use macos-15 for Apple Silicon and macos-15-intel for Intel).
+
+## Before publishing a release
+- Review all Dependabot alerts. Fix every critical and high one by upgrading or replacing packages, then run all tests. Do not dismiss alerts just to hide them. List anything that cannot be fixed, with the reason, in SECURITY.md.
 
 ## Owner involvement
 - The owner does no manual testing or hands-on work. Rely on CI and do not wait for the owner.

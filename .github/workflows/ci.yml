@@ -8,14 +8,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -25,9 +30,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
       # Linux X11: unit tests run inside a virtual display (Xvfb).
-      - name: Install Xvfb (Linux X11 virtual display)
+      - name: Install Xvfb and Electron runtime libs (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb libnss3 libatk-bridge2.0-0 libatk1.0-0 libgtk-3-0 libgbm1 libxss1 libasound2t64 || sudo apt-get install -y --no-install-recommends libasound2
       - name: Run unit tests (fake model, no API key)
         if: runner.os != 'Linux'
         run: npm test
@@ -37,22 +44,29 @@ jobs:
       - name: App smoke test under Xvfb (Electron window opens, fake model)
         if: runner.os == 'Linux'
         run: |
-          xvfb-run -a npx electron . --smoke > smoke.log 2>&1 || true
-          grep -q OZERFLY_SMOKE_OK smoke.log && grep -q window-loaded smoke.log && echo "smoke ok"
+          set +e
+          ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npx electron . --smoke > smoke.log 2>&1
+          status=$?
+          cat smoke.log
+          grep -q OZERFLY_SMOKE_OK smoke.log && grep -q window-loaded smoke.log && echo "smoke ok" || exit 1
       - name: App smoke test (Windows/macOS, fake model)
         if: runner.os != 'Linux'
         shell: bash
         run: |
-          npx electron . --smoke > smoke.log 2>&1 || true
-          grep -q OZERFLY_SMOKE_OK smoke.log && grep -q window-loaded smoke.log && echo "smoke ok"
+          set +e
+          npx electron . --smoke > smoke.log 2>&1
+          status=$?
+          cat smoke.log
+          grep -q OZERFLY_SMOKE_OK smoke.log && grep -q window-loaded smoke.log && echo "smoke ok" || exit 1
 
   smoke-artifacts:
     name: package dry-run (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -74,7 +88,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: github/codeql-action/init@4a4ae727175874ffeedc187a56b4956e2d0a891c # v3.39.7
+      - uses: github/codeql-action/init@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
         with:
           languages: javascript
-      - uses: github/codeql-action/analyze@4a4ae727175874ffeedc187a56b4956e2d0a891c # v3.39.7
+      - uses: github/codeql-action/analyze@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7

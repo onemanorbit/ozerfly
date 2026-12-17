@@ -22,6 +22,22 @@ Use GitHub's **private vulnerability reporting** for this repository (Security t
 - All GitHub Actions pinned to commit SHAs; npm dependencies pinned exactly and updated only through Dependabot PRs.
 - Issues and pull requests are untrusted: commands or code from them are never executed, and keys are never exposed to CI runs of forks.
 
+## Dependabot alert review (before first release, 2026-12-16)
+
+Every open alert was reviewed. Critical and high alerts were **fixed by upgrading or replacing packages**:
+
+| Package | Severity | Fix |
+| --- | --- | --- |
+| electron 33.2.0 | high (12 advisories) | Upgraded to 42.11.16 — the 33.x line has no patched release, so staying was not an option |
+| vitest 2.1.8 | critical (2) | Upgraded to 4.1.11 (also removed vulnerable tinypool and vite ≤ 6.4.3 from the tree) |
+| electron-builder 25.1.8 | high (app-builder-lib, builder-util-runtime) | Upgraded to 26.15.0 |
+| tar ≤ 8.0.1 | high | npm override to 8.0.2 — upstream (electron-builder/node-gyp tree) caps tar at ^7.5, which has no patch for this advisory; AppImage/NSIS/DMG builds verified working with the override |
+
+**Remaining open alerts are all moderate and build/test-time only.** None ship in the packaged app except one runtime package:
+
+- `file-type` (moderate, runtime, transitive of `@nut-tree-fork/nut-js`): the fix, 21.3.1, changed the API incompatibly with nut-js 4.2.6. Forcing it would break screen-capture parsing. Accepted at moderate severity; will be fixed when nut-js ships a release using file-type ≥ 21.3.1 (tracked via Dependabot).
+- The rest (`jimp`, `glob`, `cacache`, `minimatch`, `semver`, electron-builder internals, vitest internals, …) are used only to build and test, never shipped or executed by end users. Not dismissed — left open and monitored via Dependabot.
+
 ## Known v0.1 limitations (documented, by design)
 
 - The approval heuristics for risky typing are conservative, not a guarantee; users should watch the live action log.
