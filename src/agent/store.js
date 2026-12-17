@@ -8,7 +8,13 @@ export function createKeyStore({ safeStorage, fs, userDataPath }) {
 
   function check() {
     if (!safeStorage?.isEncryptionAvailable?.()) {
-      throw new Error("OS keychain encryption is not available; cannot store the API key safely.");
+      const hint =
+        process.platform === "linux"
+          ? " On Linux this needs a running desktop keyring (dbus + gnome-keyring) and libsecret."
+          : "";
+      throw new Error(
+        `OS keychain encryption is not available; cannot store the API key safely.${hint}`,
+      );
     }
   }
 

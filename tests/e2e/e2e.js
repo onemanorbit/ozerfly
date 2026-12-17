@@ -17,7 +17,7 @@
 //
 // Prints OZERFLY_E2E_OK {...} and exits 0 on success, OZERFLY_E2E_FAIL and 1 otherwise.
 
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, safeStorage } from "electron";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -173,6 +173,10 @@ app.whenReady().then(async () => {
     return;
   }
 
+  // Diagnostic: if this is false, the environment lacks a working keychain
+  // (e.g. libsecret-1.so.0 missing — Electron dlopens it for safeStorage).
+  console.log("harness safeStorage.isEncryptionAvailable:", safeStorage.isEncryptionAvailable());
+
   // 1. Target window: the "another window" that must receive text + Enter.
   targetWin = new BrowserWindow({
     x: 60,
@@ -296,6 +300,7 @@ app.whenReady().then(async () => {
     const deadline = Date.now() + 120_000;
     let approvals = 0;
     let finished = false;
+    let lastUi = null;
     while (Date.now() < deadline) {
       const ui = await cdp.eval(`({
         approvalVisible: !document.getElementById("approval").classList.contains("hidden"),
@@ -311,9 +316,10 @@ app.whenReady().then(async () => {
         finished = true;
         if (/Done:/.test(ui.log)) break;
       }
+      lastUi = ui;
       await sleep(150);
     }
-    assert(finished, "task did not finish within 120s");
+    assert(finished, `task did not finish within 120s; last UI state: ${JSON.stringify(lastUi)}`);
     cdp.close();
 
     // 8. Assertions: the mock server was called with the saved key, and the
