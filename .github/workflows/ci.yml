@@ -58,6 +58,28 @@ jobs:
           status=$?
           cat smoke.log
           grep -q OZERFLY_SMOKE_OK smoke.log && grep -q window-loaded smoke.log && echo "smoke ok" || exit 1
+      # Real driver: real desktopCapturer screenshot + real nut-js mouse/keyboard.
+      - name: Real driver test under Xvfb (scale 1)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ELECTRON_DISABLE_SANDBOX=1 OZERFLY_TEST_SCALE=1 xvfb-run -a -s "-screen 0 1280x800x24" npx electron tests/real/harness.js 2>&1 | tee real-driver-1.log
+          grep -q OZERFLY_REAL_DRIVER_OK real-driver-1.log
+      - name: Real driver test under Xvfb (HiDPI scale 2)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ELECTRON_DISABLE_SANDBOX=1 OZERFLY_TEST_SCALE=2 xvfb-run -a -s "-screen 0 1280x800x24" npx electron tests/real/harness.js 2>&1 | tee real-driver-2.log
+          grep -q OZERFLY_REAL_DRIVER_OK real-driver-2.log
+      - name: Real driver test (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          OZERFLY_TEST_SCALE=1 npx electron tests/real/harness.js 2>&1 | tee real-driver.log
+          grep -q OZERFLY_REAL_DRIVER_OK real-driver.log
 
   smoke-artifacts:
     name: package dry-run (${{ matrix.os }})

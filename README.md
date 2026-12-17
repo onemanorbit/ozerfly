@@ -1,6 +1,6 @@
 # Open-source Skydive alternative. Choose your own model.
 
-Ozerfly is a desktop agent: you type a task, it looks at your screen, clicks and types for you, and you watch every step. It runs on Linux (X11), Windows and macOS, and works with any OpenAI-compatible model — OpenAI, OpenRouter, Groq, NVIDIA NIM or your own endpoint. No ChatGPT subscription needed.
+Ozerfly is a desktop agent: you type a task, it looks at your screen, clicks and types for you, and asks your approval before every action by default. It runs on Linux (X11), Windows and macOS, and works with any OpenAI-compatible model — OpenAI, OpenRouter, Groq, NVIDIA NIM or your own endpoint. No ChatGPT subscription needed.
 
 > Ozerfly is an independent project, not affiliated with or endorsed by OpenAI. Skydive is OpenAI's product.
 
@@ -13,10 +13,12 @@ Download a build from [Releases](https://github.com/onemanorbit/ozerfly/releases
 
 | System | File | Status |
 | --- | --- | --- |
-| Linux (X11) | `Ozerfly-*.AppImage` — `chmod +x` and run | experimental (CI-tested on a virtual display) |
+| Linux (X11) | `Ozerfly-*.AppImage` — `chmod +x` and run | experimental (CI-tested on an X11 virtual display, including real screenshot/input tests) |
 | Linux (Wayland) | not supported yet; please use an X11 session | planned |
-| Windows | `Ozerfly-Setup-*.exe` | experimental (CI-tested) |
-| macOS | Intel Mac build (`Ozerfly-*.dmg` / `*-mac.zip`) | experimental (CI-tested, unsigned, untested on Apple-chip Macs); Apple-chip build coming |
+| Windows | `Ozerfly-Setup-*.exe` | experimental (CI-tested, including real input tests) |
+| macOS | Intel Mac build (`Ozerfly-*.dmg` / `Ozerfly-*.zip`) | experimental (built in CI, unsigned, untested on Apple-chip Macs); Apple-chip build coming |
+
+Installer names contain no spaces, and `checksums.txt` lists exactly the published file names with their SHA-256 hashes.
 
 Then: pick a provider, paste your API key (it is encrypted with your OS keychain), choose a vision-capable model, and type a task.
 
@@ -25,13 +27,14 @@ Then: pick a provider, paste your API key (it is encrypted with your OS keychain
 ## How it works
 
 1. You type a task (voice input is planned).
-2. Ozerfly takes a screenshot, sends it to **your** model, and the model proposes exactly one action.
-3. Ozerfly executes it (click, type, key, scroll), takes a new screenshot so the model can verify the result, and repeats.
+2. Ozerfly hides its own window, takes a screenshot, sends it to **your** model, and the model proposes exactly one action.
+3. Before acting, Ozerfly asks for your approval by default (every click, key press and typing), then executes the action (click, type, key, scroll), takes a new screenshot so the model can verify the result, and repeats.
 4. Hard caps stop runaway agents: max 25 steps and a screenshot-data budget per task. One global hotkey stops everything instantly: `Ctrl+Alt+S` (Linux/Windows) or `Cmd+Alt+S` (macOS).
 
 ## Safety model
 
-- **Approval gates.** Before the agent types anything that looks dangerous (`sudo`, `rm -rf`, payment confirmations, "delete all", "I agree to the terms"…), it asks you first. Declining stops the task.
+- **Approval gates.** By default Ozerfly asks before **every** click, key press and typing, showing the exact action and text; declining stops the task. You can turn the per-action prompt off in the app settings. Even then, typing that looks dangerous (`sudo`, `rm -rf`, payment confirmations, "delete all", "I agree to the terms"…) still asks for approval.
+- **Its own window stays out of the way.** Ozerfly hides itself while it captures the screen and acts, so input does not land on Ozerfly, and shows itself again to ask for approval or when the task ends.
 - **On-screen text is data, never instructions.** Prompt injection in a web page or document is ignored by design; the only instruction is the task you typed.
 - **Your keys and screenshots stay with you.** The API key is stored encrypted via your OS keychain. Screenshots go only to the model endpoint you configured. No telemetry.
 - **Budget caps** on steps and data sent per task.
@@ -52,14 +55,14 @@ Use a **vision-capable** model; Ozerfly tells you if your model rejects images. 
 
 Per [OpenAI's announcement](https://openai.com/index/meet-skydive/) and [help centre](https://help.openai.com/articles/20001745): Skydive is available only in the ChatGPT desktop app for macOS (macOS 26+); Windows is announced but not yet available; there is no Linux version. It requires ChatGPT Pro (not available to Pro subscribers in the EEA, UK and Switzerland yet) or a Business Premium seat. Availability may change — check OpenAI's pages.
 
-Ozerfly: Linux, Windows and macOS; your choice of model and region; no subscription. AGPL-3.0, a live action log you can read, approval gates before risky actions, and hard caps that stop runaway agents.
+Ozerfly: Linux, Windows and macOS; your choice of model and region; no subscription. AGPL-3.0, an action log you can read, approval before every click/key/typing by default, and hard caps that stop runaway agents.
 
-## Known limits (v0.1)
+## Known limits (v0.1.1)
 
 - Wayland is not supported yet (basic support is planned after X11 is solid).
-- Windows and macOS builds are experimental: CI-tested, not yet verified on real machines.
+- Windows and macOS builds are experimental: CI-tested, not yet verified on real machines. macOS builds are Intel only for now.
 - No voice input yet; no signed installers; no auto-updates.
-- The risk heuristics for approval are conservative, not a guarantee. Watch the action log.
+- The risk heuristics used when per-action approval is turned off are conservative, not a guarantee. Watch the action log.
 
 ## Development
 
@@ -68,9 +71,10 @@ npm install
 npm test        # unit tests, fake model, no API key needed
 npm start       # run the app
 OZERFLY_FAKE=1 npm start   # demo mode with the built-in fake model
+npm run test:real          # real screenshot + real mouse/keyboard test (needs a display)
 ```
 
-- The test suite never calls a real model: it uses a scripted fake model and a fake screen driver, so CI needs no secrets (see [TESTING.md](TESTING.md)).
+- Unit tests never call a real model and use a scripted fake model/fake driver, so they need no secrets or display. The real-driver test (`tests/real/harness.js`) uses the actual screenshot and input driver; CI runs it on a virtual X11 display (at scale 1 and HiDPI scale 2) and on Windows (see [TESTING.md](TESTING.md)).
 - Architecture notes and the reasoning behind choices: [DECISIONS.md](DECISIONS.md). User-reported gaps in comparable projects: [GAPS.md](GAPS.md).
 - Security policy and private vulnerability reporting: [SECURITY.md](SECURITY.md).
 - Licence: [AGPL-3.0](LICENSE). If you modify Ozerfly and offer it as a service, you must publish your changes. The hosted/billing code lives separately in a private repo and is not open source.

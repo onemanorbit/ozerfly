@@ -21,6 +21,7 @@ export async function runTask({
   caps = DEFAULT_CAPS,
   shouldStop = () => false,
   approval = null,
+  confirmAll = true,
   fetchImpl,
 }) {
   const limits = { ...DEFAULT_CAPS, ...caps };
@@ -88,7 +89,7 @@ export async function runTask({
       continue;
     }
 
-    const risk = assessRisk(action);
+    const risk = assessRisk(action, { confirmAll });
     if (risk.needsApproval && approval) {
       logger({ level: "warn", message: `Approval needed: ${risk.reason}` });
       const ok = await approval(action, risk.reason);

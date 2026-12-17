@@ -17,7 +17,9 @@ Use GitHub's **private vulnerability reporting** for this repository (Security t
 
 ## Hardening measures in place
 
-- Branch protection on `main`: pull requests only, CI must pass.
+- Approval before every click, key press and typing by default; the setting to turn per-action prompts off keeps approval for risky typing patterns.
+- Ozerfly hides its own window while it captures the screen and acts, so input cannot be sent into Ozerfly itself.
+- Branch protection on `main`: pull requests only, CI must pass (including a real-driver test on Linux/Xvfb and Windows).
 - Secret scanning, push protection, Dependabot and CodeQL code scanning.
 - All GitHub Actions pinned to commit SHAs; npm dependencies pinned exactly and updated only through Dependabot PRs.
 - Issues and pull requests are untrusted: commands or code from them are never executed, and keys are never exposed to CI runs of forks.
@@ -38,8 +40,8 @@ Every open alert was reviewed. Critical and high alerts were **fixed by upgradin
 - `file-type` (moderate, runtime, transitive of `@nut-tree-fork/nut-js`): the fix, 21.3.1, changed the API incompatibly with nut-js 4.2.6. Forcing it would break screen-capture parsing. Accepted at moderate severity; will be fixed when nut-js ships a release using file-type ≥ 21.3.1 (tracked via Dependabot).
 - The rest (`jimp`, `glob`, `cacache`, `minimatch`, `semver`, electron-builder internals, vitest internals, …) are used only to build and test, never shipped or executed by end users. Not dismissed — left open and monitored via Dependabot.
 
-## Known v0.1 limitations (documented, by design)
+## Known v0.1.1 limitations (documented, by design)
 
-- The approval heuristics for risky typing are conservative, not a guarantee; users should watch the live action log.
+- By default every click, key press and typing requires approval. If the user turns per-action approval off, the risky-typing heuristics are conservative, not a guarantee; users should watch the action log.
 - Installers are unsigned (Windows SmartScreen and macOS Gatekeeper will warn) until code-signing certificates exist — see BLOCKED.md.
 - On-screen prompt injection is mitigated (screen text is treated as data, output is schema-validated), but no mitigation is absolute; step/data caps limit blast radius.

@@ -1,7 +1,7 @@
 {
   "name": "ozerfly",
   "productName": "Ozerfly",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Open-source Skydive alternative. Choose your own model.",
   "license": "AGPL-3.0-only",
   "author": "onemanorbit",
@@ -14,6 +14,7 @@
     "start": "electron .",
     "smoke": "OZERFLY_SMOKE=1 electron .",
     "test": "vitest run",
+    "test:real": "electron tests/real/harness.js",
     "dist": "electron-builder"
   },
   "engines": {

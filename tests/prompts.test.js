@@ -81,12 +81,33 @@ describe("risk assessment", () => {
     ["checkout", true],
     ["hello world", false],
     ["open the file menu", false],
-  ])('flags "%s" as risky=%s', (text, expected) => {
-    expect(assessRisk({ type: "type", text }).needsApproval).toBe(expected);
+  ])('flags "%s" as risky=%s (with per-action prompts off)', (text, expected) => {
+    expect(assessRisk({ type: "type", text }, { confirmAll: false }).needsApproval).toBe(expected);
   });
 
-  it("ignores risk for non-typing actions", () => {
-    expect(assessRisk({ type: "click", x: 0, y: 0 }).needsApproval).toBe(false);
+  it("asks before every click, key press and typing by default", () => {
+    expect(assessRisk({ type: "click", x: 10, y: 20 }).needsApproval).toBe(true);
+    expect(assessRisk({ type: "double_click", x: 10, y: 20 }).needsApproval).toBe(true);
+    expect(assessRisk({ type: "right_click", x: 10, y: 20 }).needsApproval).toBe(true);
+    expect(assessRisk({ type: "key", key: "enter" }).needsApproval).toBe(true);
+    expect(assessRisk({ type: "type", text: "hello world" }).needsApproval).toBe(true);
+    expect(assessRisk({ type: "scroll", direction: "down", amount: 3 }).needsApproval).toBe(false);
+    expect(assessRisk({ type: "wait", amount: 1 }).needsApproval).toBe(false);
+    expect(assessRisk({ type: "done" }).needsApproval).toBe(false);
+  });
+
+  it("with confirmAll off, only risky typing asks", () => {
+    const opts = { confirmAll: false };
+    expect(assessRisk({ type: "click", x: 10, y: 20 }, opts).needsApproval).toBe(false);
+    expect(assessRisk({ type: "key", key: "ctrl+a" }, opts).needsApproval).toBe(false);
+    expect(assessRisk({ type: "type", text: "hello world" }, opts).needsApproval).toBe(false);
+    expect(assessRisk({ type: "type", text: "sudo rm -rf /" }, opts).needsApproval).toBe(true);
+  });
+
+  it("approval reasons describe the action", () => {
+    expect(assessRisk({ type: "click", x: 5, y: 6 }).reason).toContain("click at (5, 6)");
+    expect(assessRisk({ type: "key", key: "ctrl+c" }).reason).toContain("ctrl+c");
+    expect(assessRisk({ type: "type", text: "hello" }).reason).toContain("hello");
   });
 
   it("every risky pattern is case-insensitive", () => {
