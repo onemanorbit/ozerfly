@@ -28,50 +28,22 @@ if command -v openbox >/dev/null 2>&1 && [ -z "${OZERFLY_E2E_NO_WM:-}" ]; then
 fi
 
 export ELECTRON_DISABLE_SANDBOX=1
+export XDG_CURRENT_DESKTOP=GNOME
+export XDG_SESSION_TYPE=x11
 
-# Private dbus session + gnome-keyring with an unlocked empty-password
-# keyring, so libsecret never pops an interactive prompt. Everything fails
-# loudly with diagnostics: a silently broken keychain is exactly the kind of
-# bug this test exists to catch.
+# Private dbus session + gnome-keyring with an unlocked default keyring
+# (password supplied via stdin — an empty password would leave no default
+# keyring, pop up a dialog, and hang the test). Everything fails loudly with
+# diagnostics: a silently broken keychain is exactly the kind of bug this test
+# exists to catch.
 dbus-run-session -- bash -c '
   set -euo pipefail
   CTL="$HOME/.keyring-control"
   mkdir -p "$CTL"
   chmod 700 "$CTL"
 
-  gnome-keyring-daemon --start --components=secrets -C "$CTL" \
-    >"$HOME/keyring-env.sh" 2>"$HOME/keyring-daemon.log" \
-    || { echo "FATAL: gnome-keyring-daemon --start failed"; cat "$HOME/keyring-daemon.log"; exit 1; }
-  # shellcheck disable=SC1091
-  . "$HOME/keyring-env.sh"
-
-  # The daemon creates its control socket asynchronously; wait for it.
-  for _ in $(seq 1 40); do
-    [ -S "$CTL/control" ] && break
-    sleep 0.5
-  done
-  if [ ! -S "$CTL/control" ]; then
-    echo "FATAL: keyring control socket never appeared in $CTL"
-    cat "$HOME/keyring-daemon.log"
-    exit 1
-  fi
-
-  # Create/unlock the default keyring with an empty password (retry: the
-  # daemon may still be finishing its initialization). Not fatal on its own:
-  # some gnome-keyring versions auto-create an unlocked default collection;
-  # the e2e test asserts the real outcome (a key can be saved and read back).
-  unlocked=0
-  for _ in $(seq 1 10); do
-    if printf "" | gnome-keyring-daemon --unlock -C "$CTL" 2>"$HOME/keyring-unlock.log"; then
-      unlocked=1
-      break
-    fi
-    sleep 1
-  done
-  if [ "$unlocked" != 1 ]; then
-    echo "WARNING: keyring --unlock did not succeed; relying on the default collection of the daemon"
-    cat "$HOME/keyring-unlock.log" 2>/dev/null || true
-  fi
+  printf "ci-test" | gnome-keyring-daemon --unlock --components=secrets -C "$CTL" >"$HOME/keyring-env.sh" 2>"$HOME/keyring-daemon.log"
+  sleep 1
 
   # The Secrets Service must be registered on the session bus, otherwise
   # Electron safeStorage reports "encryption not available".
@@ -83,7 +55,7 @@ dbus-run-session -- bash -c '
     exit 1
   fi
 
-  echo "keyring ready (unlocked, secrets service on the bus)"
+  echo "keyring ready"
   # --password-store=gnome-libsecret: headless runners have no recognised
   # desktop environment, so Electron would otherwise pick the insecure
   # "basic_text" backend and report encryption unavailable.
