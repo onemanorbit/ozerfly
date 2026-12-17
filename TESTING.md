@@ -21,7 +21,17 @@ Last updated: 2026-12-17 (v0.1.1). All testing runs in GitHub Actions on free st
 
 ## Passed in CI
 
-v0.1.1 PR CI (all required checks, including real-driver tests on ubuntu/windows and unit tests on macOS) must be green before merge; see the PR checks for the run. Local verification on this machine (Linux x64, real X11 display): unit tests 96/96 passed; `tests/real/harness.js` passed at scale 1 (1366x768) and HiDPI scale 2 (screenshot 1366x768 px, display 683x384 DIP); `electron-builder --linux AppImage` produced `Ozerfly-0.1.1.AppImage`.
+PR #10 CI run 50037995886 (v0.1.1):
+
+| Check | Linux (ubuntu-latest) | Windows (windows-latest) | macOS (macos-15-intel) |
+| --- | --- | --- | --- |
+| Unit tests (96) | pass | pass | pass |
+| Real-driver test: screenshot PNG of screen, click, type, Enter, Ctrl+A + release, button click, scroll | pass at scale 1 (Xvfb 1280x800) and HiDPI scale 2 (screenshot 1280x800 px, display 640x400 DIP) | pass (display 1024x768; scroll deltaY 2.5) | not run (macOS CI cannot post CGEvents without Accessibility permission) |
+| App smoke test (window opens, fake model) | pass (Xvfb) | pass | pass |
+| Installer builds | pass (AppImage) | pass (NSIS Setup exe) | pass (DMG + zip) |
+| CodeQL | pass | — | — |
+
+Local verification on this machine (Linux x64, real X11 display): unit tests 96/96 passed; `tests/real/harness.js` passed at scale 1 (1366x768) and HiDPI scale 2 (screenshot 1366x768 px, display 683x384 DIP); `electron-builder --linux AppImage` produced `Ozerfly-0.1.1.AppImage`.
 
 Release run 50032262683 (tag `v0.1.0`): unit tests 55/55 and packaging passed on Linux, Windows and Intel macOS; the v0.1.0 app was later found broken with a real model (see below) and v0.1.1 fixes those bugs.
 
