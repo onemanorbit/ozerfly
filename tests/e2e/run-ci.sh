@@ -84,5 +84,8 @@ dbus-run-session -- bash -c '
   fi
 
   echo "keyring ready (unlocked, secrets service on the bus)"
-  exec npx electron tests/e2e/e2e.js
+  # --password-store=gnome-libsecret: headless runners have no recognised
+  # desktop environment, so Electron would otherwise pick the insecure
+  # "basic_text" backend and report encryption unavailable.
+  exec npx electron tests/e2e/e2e.js --password-store=gnome-libsecret
 '

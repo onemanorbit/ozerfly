@@ -173,8 +173,11 @@ app.whenReady().then(async () => {
     return;
   }
 
-  // Diagnostic: if this is false, the environment lacks a working keychain
-  // (e.g. libsecret-1.so.0 missing — Electron dlopens it for safeStorage).
+  // Diagnostic: if this is false, the environment lacks a working keychain.
+  // Note: Electron only picks the gnome_libsecret backend when it recognises
+  // the desktop environment OR when --password-store=gnome-libsecret is passed;
+  // headless CI runners have no recognised DE, so run-ci.sh passes the flag.
+  console.log("harness safeStorage backend:", safeStorage.getSelectedStorageBackend?.());
   console.log("harness safeStorage.isEncryptionAvailable:", safeStorage.isEncryptionAvailable());
 
   // 1. Target window: the "another window" that must receive text + Enter.
@@ -216,6 +219,10 @@ app.whenReady().then(async () => {
   // 3. Launch the packaged app with remote debugging.
   const args = [];
   if (EXTRACT) args.push("--appimage-extract-and-run");
+  // Headless runners have no recognised desktop environment, so Electron would
+  // fall back to the insecure "basic_text" store; force the real libsecret
+  // backend (what GNOME/XFCE users get automatically on real desktops).
+  args.push("--password-store=gnome-libsecret");
   args.push("--no-sandbox", `--remote-debugging-port=${PORT_CDP}`, "--remote-allow-origins=*");
   console.log("launching", APPIMAGE, args.join(" "));
   child = spawn(APPIMAGE, args, { stdio: ["ignore", "pipe", "pipe"] });
