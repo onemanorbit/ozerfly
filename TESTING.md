@@ -44,6 +44,10 @@ Release run 50041833487 (tag `v0.1.1`): all three builds (AppImage, NSIS Setup e
 
 Release run 50032262683 (tag `v0.1.0`): unit tests 55/55 and packaging passed on Linux, Windows and Intel macOS; the v0.1.0 app was later found broken with a real model (see below) and v0.1.1 fixes those bugs.
 
+v0.1.2 PR CI run 50066945199: all required checks green, including the new `e2e (packaged app + keychain)` job — packaged AppImage on Xvfb with a real keychain (dbus + gnome-keyring, isolated temp HOME), openbox window manager and a local mock model server: saves an API key through the UI, runs a task, clicks Approve per action, and asserts the typed text and Enter key really arrive in another window while the keychain file contains no plaintext key (regression test for the v0.1.1 "cannot save a key" bug).
+
+Release run 50067816941 (tag `v0.1.2`): all three builds (AppImage, NSIS Setup exe, Intel DMG + zip) succeeded; the Linux leg ran the real-driver test before packaging (passed); the release job verified installer names have no whitespace, `checksums.txt` names match the published files exactly, and `sha256sum -c` passed for all four assets.
+
 ## Failed in CI
 
 - **v0.1.0 was broken with a real model** (reported by the owner, not caught by the old CI): the screenshot was sent to the model as `[object Object]` (NativeImage was not converted with `toPNG()`), named keys did not map to nut-js `Key` members (and `Key.Escape` is `0`), keys were never released, and `mouse.scrollAmount` did not exist. Fixed in v0.1.1; the real-driver test now covers screenshots, keys, key release and scrolling. v0.1.0 is marked pre-release with a do-not-use warning.
