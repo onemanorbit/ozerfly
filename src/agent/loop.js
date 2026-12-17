@@ -22,11 +22,16 @@ export async function runTask({
   shouldStop = () => false,
   approval = null,
   confirmAll = true,
+  signal = null,
   fetchImpl,
 }) {
   const limits = { ...DEFAULT_CAPS, ...caps };
   const history = [];
   let imageBytes = 0;
+
+  // Stop is honoured immediately: an in-flight model request is cancelled
+  // through `signal`, and any action that has not executed yet is dropped.
+  const stopped = () => Boolean(signal?.aborted) || shouldStop();
 
   if (!task || !task.trim()) {
     return { status: "error", error: "empty task", steps: 0 };
@@ -34,7 +39,7 @@ export async function runTask({
   logger({ level: "info", message: `Task: ${task.trim()}` });
 
   for (let step = 1; step <= limits.maxSteps; step++) {
-    if (shouldStop()) {
+    if (stopped()) {
       logger({ level: "warn", message: "Stopped by user." });
       return { status: "stopped", steps: step - 1 };
     }
@@ -58,8 +63,12 @@ export async function runTask({
 
     let raw;
     try {
-      raw = await model.decide({ task: task.trim(), imageBase64, history });
+      raw = await model.decide({ task: task.trim(), imageBase64, history, signal });
     } catch (err) {
+      if (stopped()) {
+        logger({ level: "warn", message: "Stopped by user." });
+        return { status: "stopped", steps: step - 1 };
+      }
       const hint = err.visionUnsupported
         ? " (this model may not accept images; pick a vision-capable model)"
         : "";
@@ -83,7 +92,11 @@ export async function runTask({
     if (action.type === "wait") {
       logger({ level: "info", message: `Waiting ${action.amount}s...` });
       // eslint-disable-next-line no-await-in-loop
-      await sleep(action.amount * 1000);
+      const interrupted = await sleep(action.amount * 1000, signal);
+      if (interrupted || stopped()) {
+        logger({ level: "warn", message: "Stopped by user." });
+        return { status: "stopped", steps: step - 1 };
+      }
       history.push(action);
       // eslint-disable-next-line no-continue
       continue;
@@ -92,11 +105,22 @@ export async function runTask({
     const risk = assessRisk(action, { confirmAll });
     if (risk.needsApproval && approval) {
       logger({ level: "warn", message: `Approval needed: ${risk.reason}` });
-      const ok = await approval(action, risk.reason);
+      const ok = await approval(action, risk.reason, signal);
+      if (stopped()) {
+        logger({ level: "warn", message: "Stopped by user." });
+        return { status: "stopped", steps: step - 1 };
+      }
       if (!ok) {
         logger({ level: "warn", message: "You declined. Task stopped." });
         return { status: "blocked", steps: step - 1 };
       }
+    }
+
+    // The action has been approved (or does not need approval) but has NOT
+    // executed yet. If Stop arrived in the meantime, drop it.
+    if (stopped()) {
+      logger({ level: "warn", message: "Stopped by user before the action executed." });
+      return { status: "stopped", steps: step - 1 };
     }
 
     try {
@@ -134,6 +158,18 @@ export function describe(action) {
   }
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+// Sleep that resolves early (true) if `signal` aborts while waiting.
+function sleep(ms, signal = null) {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve(true);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve(false);
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      resolve(true);
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }

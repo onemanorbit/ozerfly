@@ -118,7 +118,7 @@ jobs:
             echo "Verify with \`checksums.txt\` (SHA-256); its entries match the published file names exactly."
             echo
             echo "## Notes"
-            echo "- Early release: tested in CI (including real screenshot, mouse and keyboard input), not yet verified on real machines. All platforms are labelled experimental."
+            echo "- Early release: tested in CI — including real screenshot/mouse/keyboard tests and an end-to-end test of the packaged app against a real OS keychain, a window manager and a local mock model server — but not yet verified on real machines. All platforms are labelled experimental."
             echo "- By default Ozerfly asks before every click, key press and typing; a setting turns the per-action prompt off (risky typing still asks)."
             echo "- Bring your own model: any OpenAI-compatible endpoint. Your key stays in your OS keychain."
             echo "- No Ozerfly server. Screenshots and commands go only to the AI provider you choose."

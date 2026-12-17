@@ -21,6 +21,7 @@ app.setName("Ozerfly");
 let win = null;
 let running = false;
 let stopRequested = false;
+let taskAbort = null;
 const keyStore = createKeyStore({
   safeStorage,
   fs,
@@ -101,23 +102,43 @@ function createWindow() {
 const approvals = new Map();
 let approvalSeq = 0;
 
-function requestApproval(action, reason) {
+function requestApproval(action, reason, signal = null) {
   return new Promise((resolve) => {
     const id = ++approvalSeq;
     approvals.set(id, resolve);
     // The window is hidden while a task runs; show it so the user can answer.
     showWindow();
     send("ozerfly:approval", { id, action, reason });
-    setTimeout(() => {
+    const timeout = setTimeout(() => {
       if (approvals.has(id)) {
         approvals.delete(id);
         resolve(false);
       }
     }, 120000);
+    // If the user presses Stop while an approval is pending, answer "no"
+    // immediately instead of leaving the loop waiting.
+    if (signal) {
+      signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(timeout);
+          if (approvals.has(id)) {
+            approvals.delete(id);
+            resolve(false);
+          }
+        },
+        { once: true },
+      );
+    }
   });
 }
 
-async function realModelDecide({ task, imageBase64, history }) {
+function requestStop() {
+  stopRequested = true;
+  if (taskAbort) taskAbort.abort();
+}
+
+async function realModelDecide({ task, imageBase64, history, signal }) {
   const config = keyStore.load();
   const messages = buildVisionMessages({
     systemPrompt: SYSTEM_PROMPT,
@@ -130,6 +151,7 @@ async function realModelDecide({ task, imageBase64, history }) {
     apiKey: config?.apiKey,
     model: config?.model,
     messages,
+    signal,
   });
   return raw;
 }
@@ -177,7 +199,7 @@ ipcMain.handle("ozerfly:setConfirmEveryAction", (_e, value) => {
 });
 
 ipcMain.handle("ozerfly:stopTask", () => {
-  stopRequested = true;
+  requestStop();
   return true;
 });
 
@@ -201,9 +223,8 @@ ipcMain.handle("ozerfly:runTask", async (_e, task) => {
   }
   running = true;
   stopRequested = false;
-  globalShortcut.register(STOP_ACCELERATOR, () => {
-    stopRequested = true;
-  });
+  taskAbort = new AbortController();
+  globalShortcut.register(STOP_ACCELERATOR, requestStop);
   try {
     const driver = FAKE
       ? fakeDriver
@@ -223,6 +244,7 @@ ipcMain.handle("ozerfly:runTask", async (_e, task) => {
       shouldStop: () => stopRequested,
       approval: requestApproval,
       confirmAll: confirmEveryAction(),
+      signal: taskAbort.signal,
     });
     return result;
   } catch (err) {
@@ -232,6 +254,7 @@ ipcMain.handle("ozerfly:runTask", async (_e, task) => {
     globalShortcut.unregister(STOP_ACCELERATOR);
     showWindow();
     running = false;
+    taskAbort = null;
   }
 });
 

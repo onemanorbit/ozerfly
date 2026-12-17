@@ -57,11 +57,28 @@ function looksLikeVisionRejection(status, body) {
   return /image|vision|multimodal|content part|image_url/i.test(String(body));
 }
 
+export const MODEL_TIMEOUT_MS = 60_000;
+
 // One call to an OpenAI-compatible /chat/completions endpoint.
-export async function callModel({ baseUrl, apiKey, model, messages, fetchImpl = fetch }) {
+// `timeoutMs` bounds the whole request; `signal` lets the caller cancel it
+// (e.g. when the user presses Stop).
+export async function callModel({
+  baseUrl,
+  apiKey,
+  model,
+  messages,
+  fetchImpl = fetch,
+  timeoutMs = MODEL_TIMEOUT_MS,
+  signal = null,
+}) {
   if (!baseUrl) throw new ModelError("no base URL configured");
   if (!apiKey) throw new ModelError("no API key configured");
   if (!model) throw new ModelError("no model configured");
+  if (signal?.aborted) throw new ModelError("model request cancelled before it started");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  if (signal) signal.addEventListener("abort", onExternalAbort, { once: true });
   let res;
   try {
     res = await fetchImpl(joinUrl(baseUrl, "chat/completions"), {
@@ -76,17 +93,33 @@ export async function callModel({ baseUrl, apiKey, model, messages, fetchImpl = 
         max_tokens: 500,
         temperature: 0,
       }),
+      signal: controller.signal,
     });
+    const bodyText = await res.text();
+    if (!res.ok) {
+      throw new ModelError(
+        `model API error ${res.status}: ${bodyText.slice(0, 300)}`,
+        { status: res.status, visionUnsupported: looksLikeVisionRejection(res.status, bodyText) },
+      );
+    }
+    return parseModelContent(bodyText);
   } catch (err) {
+    if (controller.signal.aborted && !signal?.aborted) {
+      throw new ModelError(`model request timed out after ${Math.round(timeoutMs / 1000)}s`);
+    }
+    if (signal?.aborted) {
+      throw new ModelError("model request cancelled");
+    }
+    if (err instanceof ModelError) throw err;
     throw new ModelError(`network error calling model: ${err.message}`);
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener("abort", onExternalAbort);
   }
-  const bodyText = await res.text();
-  if (!res.ok) {
-    throw new ModelError(
-      `model API error ${res.status}: ${bodyText.slice(0, 300)}`,
-      { status: res.status, visionUnsupported: looksLikeVisionRejection(res.status, bodyText) },
-    );
-  }
+}
+
+// Parse the chat-completions response body and return the assistant message.
+export function parseModelContent(bodyText) {
   let data;
   try {
     data = JSON.parse(bodyText);

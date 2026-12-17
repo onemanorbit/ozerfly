@@ -57,7 +57,13 @@ Per [OpenAI's announcement](https://openai.com/index/meet-skydive/) and [help ce
 
 Ozerfly: Linux, Windows and macOS; your choice of model and region; no subscription. AGPL-3.0, an action log you can read, approval before every click/key/typing by default, and hard caps that stop runaway agents.
 
-## Known limits (v0.1.1)
+## Ozerfly Pro (planned) — waitlist
+
+Ozerfly is and stays free and open source (AGPL-3.0). A paid **Pro** tier is *planned* (target: $29/month or $290/year) for hosted conveniences; the desktop app itself remains free. Pro unlocks when 50 people join the waitlist.
+
+**[Join the Pro waitlist](https://tally.so/r/jeMoq9)** — the form (hosted by Tally) asks only for your email address. We use it only to tell you when Pro becomes available: no marketing mail, no sharing, and you can ask for your address to be deleted at any time.
+
+## Known limits (v0.1.2)
 
 - Wayland is not supported yet (basic support is planned after X11 is solid).
 - Windows and macOS builds are experimental: CI-tested, not yet verified on real machines. macOS builds are Intel only for now.
@@ -75,6 +81,7 @@ npm run test:real          # real screenshot + real mouse/keyboard test (needs a
 ```
 
 - Unit tests never call a real model and use a scripted fake model/fake driver, so they need no secrets or display. The real-driver test (`tests/real/harness.js`) uses the actual screenshot and input driver; CI runs it on a virtual X11 display (at scale 1 and HiDPI scale 2) and on Windows (see [TESTING.md](TESTING.md)).
+- The end-to-end test (`tests/e2e/e2e.js` + `tests/e2e/run-ci.sh`) runs the **packaged app** on a virtual display with a real OS keychain (dbus + gnome-keyring), a window manager and a local mock model server: it saves a key through the UI, runs a task, clicks Approve, and asserts the text and Enter key arrive in another window. It runs in CI only (it must never run on a real display).
 - Architecture notes and the reasoning behind choices: [DECISIONS.md](DECISIONS.md). User-reported gaps in comparable projects: [GAPS.md](GAPS.md).
 - Security policy and private vulnerability reporting: [SECURITY.md](SECURITY.md).
 - Licence: [AGPL-3.0](LICENSE). If you modify Ozerfly and offer it as a service, you must publish your changes. The hosted/billing code lives separately in a private repo and is not open source.
