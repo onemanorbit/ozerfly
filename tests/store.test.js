@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createKeyStore, redactConfig } from "../src/agent/store.js";
+import { createKeyStore, createSettingsStore, redactConfig } from "../src/agent/store.js";
 
 function makeDeps() {
   const files = new Map();
@@ -53,6 +53,29 @@ describe("key store", () => {
     const d = makeDeps();
     const store = createKeyStore(d);
     expect(store.load()).toBeNull();
+  });
+});
+
+describe("settings store", () => {
+  it("defaults to empty and saves preferences as plain JSON", () => {
+    const d = makeDeps();
+    const store = createSettingsStore({ fs: d.fs, userDataPath: () => "/userdata" });
+    expect(store.load()).toEqual({});
+    store.save({ confirmEveryAction: false });
+    expect(store.load()).toEqual({ confirmEveryAction: false });
+    // a second save merges instead of overwriting unrelated preferences
+    store.save({ theme: "dark" });
+    expect(store.load()).toEqual({ confirmEveryAction: false, theme: "dark" });
+    const onDisk = [...d.files.values()].pop().toString("utf8");
+    expect(JSON.parse(onDisk).confirmEveryAction).toBe(false);
+  });
+
+  it("tolerates a missing or corrupt settings file", () => {
+    const d = makeDeps();
+    const store = createSettingsStore({ fs: d.fs, userDataPath: () => "/userdata" });
+    expect(store.load()).toEqual({});
+    d.files.set("/userdata/ozerfly-settings.json", Buffer.from("{not json"));
+    expect(store.load()).toEqual({});
   });
 });
 

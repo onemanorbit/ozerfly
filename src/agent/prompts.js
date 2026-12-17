@@ -132,12 +132,38 @@ export function normalizeAction(raw, screenSize) {
   }
 }
 
-export function assessRisk(action) {
-  if (!action || action.type !== "type") return { needsApproval: false, reason: "" };
-  for (const pattern of RISKY_TEXT_PATTERNS) {
-    if (pattern.test(action.text)) {
-      return { needsApproval: true, reason: `the agent wants to type text that matched a risky pattern (${pattern})` };
+// Decide whether an action needs the user's approval. By default every click,
+// key press and typing asks first; when per-action confirmation is turned off,
+// risky typing still asks.
+export function assessRisk(action, { confirmAll = true } = {}) {
+  if (!action) return { needsApproval: false, reason: "" };
+  if (action.type === "type") {
+    for (const pattern of RISKY_TEXT_PATTERNS) {
+      if (pattern.test(action.text)) {
+        return {
+          needsApproval: true,
+          reason: `the agent wants to type text that matched a risky pattern (${pattern})`,
+        };
+      }
     }
+  }
+  if (!confirmAll) return { needsApproval: false, reason: "" };
+  if (action.type === "click" || action.type === "double_click" || action.type === "right_click") {
+    const label = action.type === "click" ? "click" : action.type.replace("_", " ");
+    return {
+      needsApproval: true,
+      reason: `the agent wants to ${label} at (${action.x}, ${action.y})`,
+    };
+  }
+  if (action.type === "key") {
+    return { needsApproval: true, reason: `the agent wants to press the key "${action.key}"` };
+  }
+  if (action.type === "type") {
+    const preview = action.text.length > 80 ? `${action.text.slice(0, 80)}…` : action.text;
+    return {
+      needsApproval: true,
+      reason: `the agent wants to type ${action.text.length} characters: "${preview}"`,
+    };
   }
   return { needsApproval: false, reason: "" };
 }

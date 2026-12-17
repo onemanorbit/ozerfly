@@ -21,6 +21,7 @@ describe("action loop", () => {
     expect(result.status).toBe("done");
     expect(result.steps).toBe(4);
     expect(driver.calls.filter((c) => c.kind === "execute")).toHaveLength(3);
+    // no approval callback was passed, so the loop executes without prompting
     expect(driver.calls.some((c) => c.action?.type === "click")).toBe(true);
     expect(driver.calls.some((c) => c.action?.type === "type")).toBe(true);
     expect(driver.calls.some((c) => c.action?.type === "key")).toBe(true);
@@ -79,6 +80,70 @@ describe("action loop", () => {
     });
     expect(result.status).toBe("capped");
     expect(result.reason).toBe("image budget");
+  });
+
+  it("asks approval for every click, key press and typing by default", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_SUCCESS, { normalize: norm });
+    const requested = [];
+    const result = await runTask({
+      model,
+      driver,
+      task: "type hello world in the editor",
+      logger: nullLogger,
+      approval: async (action, reason) => {
+        requested.push(action.type);
+        return true;
+      },
+    });
+    expect(result.status).toBe("done");
+    expect(requested).toEqual(["click", "type", "key"]);
+  });
+
+  it("does not ask per-action when confirmAll is off, but still asks for risky typing", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_SUCCESS, { normalize: norm });
+    let requests = 0;
+    const result = await runTask({
+      model,
+      driver,
+      task: "type hello world in the editor",
+      logger: nullLogger,
+      confirmAll: false,
+      approval: async () => {
+        requests += 1;
+        return true;
+      },
+    });
+    expect(result.status).toBe("done");
+    expect(requests).toBe(0);
+
+    const riskyDriver = createFakeDriver();
+    const riskyModel = createFakeModel(SCRIPT_RISKY, { normalize: norm });
+    const blocked = await runTask({
+      model: riskyModel,
+      driver: riskyDriver,
+      task: "clean the disk",
+      logger: nullLogger,
+      confirmAll: false,
+      approval: async () => false,
+    });
+    expect(blocked.status).toBe("blocked");
+    expect(riskyDriver.calls.some((c) => c.kind === "execute" && c.action?.type === "type")).toBe(false);
+  });
+
+  it("declining a click stops the task before it executes", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_SUCCESS, { normalize: norm });
+    const result = await runTask({
+      model,
+      driver,
+      task: "type hello world in the editor",
+      logger: nullLogger,
+      approval: async () => false,
+    });
+    expect(result.status).toBe("blocked");
+    expect(driver.calls.some((c) => c.kind === "execute")).toBe(false);
   });
 
   it("requires approval for risky typing and blocks when declined", async () => {

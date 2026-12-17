@@ -40,6 +40,10 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
           xvfb-run -a npm test
+      - name: Real driver test under Xvfb (Linux release gate)
+        if: runner.os == 'Linux'
+        run: |
+          ELECTRON_DISABLE_SANDBOX=1 OZERFLY_TEST_SCALE=1 xvfb-run -a -s "-screen 0 1280x800x24" npx electron tests/real/harness.js
       - name: Build installers
         run: npx electron-builder --publish never ${{ matrix.targets }}
       - name: Checksums
@@ -81,12 +85,20 @@ jobs:
           set -euo pipefail
           cat dist/checksums-*.txt > dist/checksums.txt
           test -s dist/checksums.txt || { echo "FATAL: dist/checksums.txt is missing or empty"; exit 1; }
-          entries=$(grep -cE '\.(AppImage|exe|dmg|zip)$' dist/checksums.txt || true)
-          installers=$(find dist -type f \( -name '*.AppImage' -o -name '*.exe' -o -name '*.dmg' -o -name '*.zip' \) | wc -l)
-          echo "installer files: $installers, checksum entries: $entries"
-          [ "$entries" -eq "$installers" ] || { echo "FATAL: checksums.txt does not have an entry for every installer"; exit 1; }
-          grep -qE '\.AppImage$' dist/checksums.txt || { echo "FATAL: no AppImage checksum"; exit 1; }
-          grep -qE '\.exe$' dist/checksums.txt || { echo "FATAL: no Windows exe checksum"; exit 1; }
+          find dist -maxdepth 1 -type f \( -name '*.AppImage' -o -name '*.exe' -o -name '*.dmg' -o -name '*.zip' \) -printf '%f\n' | sort > /tmp/installer-names.txt
+          test -s /tmp/installer-names.txt || { echo "FATAL: no installer files found"; exit 1; }
+          if grep -q '[[:space:]]' /tmp/installer-names.txt; then
+            echo "FATAL: installer file name contains whitespace:"; cat /tmp/installer-names.txt; exit 1
+          fi
+          sed -E 's/^[0-9a-fA-F]{64} [ *]//' dist/checksums.txt | sort > /tmp/checksum-names.txt
+          echo "installer files:"; cat /tmp/installer-names.txt
+          echo "checksum entries:"; cat /tmp/checksum-names.txt
+          if ! diff -u /tmp/installer-names.txt /tmp/checksum-names.txt; then
+            echo "FATAL: checksums.txt names do not match the installer files"; exit 1
+          fi
+          (cd dist && sha256sum -c checksums.txt)
+          grep -qE '^[0-9a-f]{64} [ *]Ozerfly-[0-9][^ ]*\.AppImage$' dist/checksums.txt || { echo "FATAL: no AppImage checksum"; exit 1; }
+          grep -qE '^[0-9a-f]{64} [ *]Ozerfly-Setup-[0-9][^ ]*\.exe$' dist/checksums.txt || { echo "FATAL: no Windows Setup exe checksum"; exit 1; }
           cat dist/checksums.txt
       - name: Compose release notes
         shell: bash
@@ -95,18 +107,19 @@ jobs:
             echo "Ozerfly ${{ github.ref_name }} — open-source Skydive alternative. Choose your own model."
             echo
             echo "## Downloads"
-            echo "- Linux: \`.AppImage\` (X11; Wayland not supported yet)"
-            echo "- Windows: \`-Setup.exe\` (experimental)"
+            echo "- Linux: \`Ozerfly-*.AppImage\` (X11; Wayland not supported yet)"
+            echo "- Windows: \`Ozerfly-Setup-*.exe\` (experimental)"
             if ls dist/*.dmg >/dev/null 2>&1; then
-              echo "- macOS: \`.dmg\` / \`.zip\` for Intel Macs (experimental, unsigned, untested on Apple-chip Macs). An Apple-chip build is coming."
+              echo "- macOS: \`Ozerfly-*.dmg\` / \`Ozerfly-*.zip\` for Intel Macs (experimental, unsigned, untested on Apple-chip Macs). An Apple-chip build is coming."
             else
               echo "- macOS: **Mac build is coming.** No macOS CI runner was available for this release; the Intel Mac build will be added once it passes in CI."
             fi
             echo
-            echo "Verify with \`checksums.txt\` (SHA-256)."
+            echo "Verify with \`checksums.txt\` (SHA-256); its entries match the published file names exactly."
             echo
             echo "## Notes"
-            echo "- Early release: tested in CI, not yet verified on real machines. All platforms are labelled experimental."
+            echo "- Early release: tested in CI (including real screenshot, mouse and keyboard input), not yet verified on real machines. All platforms are labelled experimental."
+            echo "- By default Ozerfly asks before every click, key press and typing; a setting turns the per-action prompt off (risky typing still asks)."
             echo "- Bring your own model: any OpenAI-compatible endpoint. Your key stays in your OS keychain."
             echo "- No Ozerfly server. Screenshots and commands go only to the AI provider you choose."
           } > "${{ github.workspace }}/release-notes.md"

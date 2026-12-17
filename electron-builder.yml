@@ -1,6 +1,7 @@
 appId: org.onemanorbit.ozerfly
 productName: Ozerfly
 copyright: AGPL-3.0
+artifactName: "${productName}-${version}.${ext}"
 directories:
   output: dist
 files:
@@ -16,6 +17,7 @@ linux:
 win:
   target:
     - nsis
+  artifactName: "Ozerfly-Setup-${version}.${ext}"
 mac:
   target:
     - dmg

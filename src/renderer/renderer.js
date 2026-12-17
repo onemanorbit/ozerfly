@@ -66,6 +66,7 @@ async function init() {
   state = await window.ozerfly.getState();
   setSessionBadge(state.session);
   el("mode-badge").classList.toggle("hidden", !state.fakeMode);
+  el("confirm-all").checked = state.confirmEveryAction !== false;
   el("hotkey-hint").textContent = `Global stop hotkey: ${state.stopAccelerator.replace("CommandOrControl", state.session.type === "darwin" ? "Cmd" : "Ctrl")}`;
   if (state.config) {
     applyProviderPreset(state.config.provider, state.config.baseUrl);
@@ -80,6 +81,19 @@ async function init() {
 }
 
 el("provider").addEventListener("change", () => applyProviderPreset(el("provider").value, ""));
+
+el("confirm-all").addEventListener("change", async () => {
+  const enabled = el("confirm-all").checked;
+  try {
+    await window.ozerfly.setConfirmEveryAction(enabled);
+    log("info", enabled
+      ? "Approval: Ozerfly will ask before every click, key press and typing."
+      : "Approval: per-action prompts off. Risky typing still asks.");
+  } catch (err) {
+    el("confirm-all").checked = !enabled;
+    log("error", `Could not save the approval setting: ${err.message}`);
+  }
+});
 
 el("save-key").addEventListener("click", async () => {
   const config = currentConfig();

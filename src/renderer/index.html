@@ -43,6 +43,13 @@
     <p class="hint" id="key-hint">Keys are encrypted with your OS keychain and never sent anywhere except your chosen model.</p>
   </section>
 
+  <section id="safety">
+    <div class="row checkbox">
+      <label for="confirm-all"><input type="checkbox" id="confirm-all" checked /> Ask before every click, key press and typing</label>
+    </div>
+    <p class="hint">Recommended. If you turn this off, Ozerfly acts without asking each step; risky typing (payments, deletions, sudo, …) still asks. Ozerfly hides its own window while it captures the screen and acts.</p>
+  </section>
+
   <section id="task-area">
     <textarea id="task" rows="3" placeholder="What should Ozerfly do on your desktop? (Enter to run, Shift+Enter for a new line)"></textarea>
     <div class="row buttons">

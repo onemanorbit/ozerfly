@@ -1,6 +1,7 @@
 // Screen driver: real driver uses Electron desktopCapturer (screenshots) and
 // @nut-tree-fork/nut-js (input). Tests use a fake driver, so no native code or
-// display is needed in CI.
+// display is needed for unit tests. The real driver is exercised in CI by
+// tests/real/harness.js on an X11 virtual display (and on Windows).
 
 export function createFakeDriver() {
   const calls = [];
@@ -35,6 +36,39 @@ async function loadNut() {
   return nutModule;
 }
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+// Read the pixel dimensions straight from the PNG header, so the size reported
+// to the model is the same space as the coordinates it reads from the image.
+export function parsePngSize(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 24 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    throw new Error("screenshot is not a valid PNG");
+  }
+  if (buffer.toString("ascii", 12, 16) !== "IHDR") {
+    throw new Error("screenshot PNG has no IHDR chunk");
+  }
+  const width = buffer.readUInt32BE(16);
+  const height = buffer.readUInt32BE(20);
+  if (!width || !height) throw new Error("screenshot PNG has zero size");
+  return { width, height };
+}
+
+// Map a point in screenshot pixels to the input driver's coordinate space.
+// The screenshot and the driver (nut-js) may use different units on scaled
+// displays (e.g. a 2x screenshot on a 3840x2160 panel, or points on macOS);
+// over one display the mapping is linear. Clamp to the screen.
+export function mapImagePointToScreen(point, imageSize, screenSize) {
+  if (!imageSize || !imageSize.width || !imageSize.height) {
+    throw new Error("no screenshot size available");
+  }
+  const x = Math.round((Number(point.x) * screenSize.width) / imageSize.width);
+  const y = Math.round((Number(point.y) * screenSize.height) / imageSize.height);
+  return {
+    x: Math.min(screenSize.width - 1, Math.max(0, x)),
+    y: Math.min(screenSize.height - 1, Math.max(0, y)),
+  };
+}
+
 export const KEY_ALIASES = {
   command: "cmd",
   option: "alt",
@@ -51,55 +85,165 @@ export function parseKeyCombo(combo) {
     .map((k) => KEY_ALIASES[k.toLowerCase()] || k.toLowerCase());
 }
 
-export function createNutDriver({ desktopCapturer, screen } = {}) {
+// Names accepted in key combos, mapped to @nut-tree-fork/nut-js Key members.
+// Note: Key.Escape is 0, so callers must test membership, never truthiness.
+const KEY_MEMBER_BY_NAME = {
+  enter: "Return",
+  numpad_enter: "Enter",
+  tab: "Tab",
+  escape: "Escape",
+  ctrl: "LeftControl",
+  alt: "LeftAlt",
+  shift: "LeftShift",
+  space: "Space",
+  backspace: "Backspace",
+  delete: "Delete",
+  insert: "Insert",
+  home: "Home",
+  end: "End",
+  pageup: "PageUp",
+  pagedown: "PageDown",
+  capslock: "CapsLock",
+  printscreen: "Print",
+  menu: "Menu",
+  up: "Up",
+  down: "Down",
+  left: "Left",
+  right: "Right",
+  minus: "Minus",
+  equal: "Equal",
+  comma: "Comma",
+  period: "Period",
+  slash: "Slash",
+  semicolon: "Semicolon",
+  quote: "Quote",
+  grave: "Grave",
+  leftbracket: "LeftBracket",
+  rightbracket: "RightBracket",
+  backslash: "Backslash",
+};
+
+for (let i = 1; i <= 24; i++) KEY_MEMBER_BY_NAME[`f${i}`] = `F${i}`;
+for (const ch of "abcdefghijklmnopqrstuvwxyz") KEY_MEMBER_BY_NAME[ch] = ch.toUpperCase();
+for (let d = 0; d <= 9; d++) KEY_MEMBER_BY_NAME[String(d)] = `Num${d}`;
+
+const CMD_NAMES = new Set(["cmd", "command", "meta", "super", "win", "windows"]);
+const PUNCTUATION = {
+  "-": "Minus",
+  "=": "Equal",
+  ",": "Comma",
+  ".": "Period",
+  "/": "Slash",
+  ";": "Semicolon",
+  "'": "Quote",
+  "`": "Grave",
+  "[": "LeftBracket",
+  "]": "RightBracket",
+  "\\": "Backslash",
+};
+
+export function resolveKeyName(name, Key, platform = process.platform) {
+  const raw = String(name).toLowerCase();
+  const lower = KEY_ALIASES[raw] || raw;
+  let member;
+  if (CMD_NAMES.has(lower)) {
+    member = platform === "darwin" ? "LeftCmd" : platform === "win32" ? "LeftWin" : "LeftSuper";
+  } else if (PUNCTUATION[lower]) {
+    member = PUNCTUATION[lower];
+  } else {
+    member = KEY_MEMBER_BY_NAME[lower];
+  }
+  // `in` checks key presence; Key.Escape === 0 must not be treated as missing.
+  if (!member || !(member in Key)) {
+    throw new Error(`unknown key "${name}"`);
+  }
+  return Key[member];
+}
+
+// Press a key combo and release every key afterwards, even if pressing fails.
+export async function pressKeyCombo(keyboard, combo, Key, platform = process.platform) {
+  const parts = parseKeyCombo(combo);
+  if (parts.length === 0) throw new Error("empty key combo");
+  const keys = parts.map((part) => resolveKeyName(part, Key, platform));
+  const pressed = [];
+  try {
+    for (const key of keys) {
+      await keyboard.pressKey(key);
+      pressed.push(key);
+    }
+  } finally {
+    for (const key of [...pressed].reverse()) {
+      try {
+        await keyboard.releaseKey(key);
+      } catch {
+        // Keep releasing the remaining keys.
+      }
+    }
+  }
+}
+
+export function createNutDriver({ desktopCapturer, screen, platform = process.platform } = {}) {
+  let lastImageSize = null;
+
+  async function nutScreenSize(nutScreen) {
+    return { width: await nutScreen.width(), height: await nutScreen.height() };
+  }
+
   return {
     async screenshot() {
       const display = screen.getPrimaryDisplay();
+      const scale = display.scaleFactor || 1;
       const sources = await desktopCapturer.getSources({
         types: ["screen"],
-        thumbnailSize: display.size,
+        thumbnailSize: {
+          width: Math.round(display.size.width * scale),
+          height: Math.round(display.size.height * scale),
+        },
       });
       const source =
         sources.find((s) => s.display_id === String(display.id)) || sources[0];
-      if (!source || !source.thumbnail || source.thumbnail.length === 0) {
+      const thumbnail = source?.thumbnail;
+      if (!thumbnail || thumbnail.isEmpty()) {
         throw new Error("could not capture the screen");
       }
-      return { base64: source.thumbnail.toString("base64"), size: display.size };
+      const png = thumbnail.toPNG();
+      const size = parsePngSize(png);
+      lastImageSize = size;
+      return { base64: png.toString("base64"), size };
     },
     async getScreenSize() {
       const { screen: nutScreen } = await loadNut();
-      return { width: await nutScreen.width(), height: await nutScreen.height() };
+      return nutScreenSize(nutScreen);
     },
     async execute(action) {
-      const { mouse, keyboard, Button, Key } = await loadNut();
-      const keyFor = (name) => {
-        const upper = name.toUpperCase();
-        if (Key[upper]) return Key[upper];
-        if (name.length === 1) return name; // single characters are typed as-is
-        throw new Error(`unknown key "${name}"`);
-      };
+      const { mouse, keyboard, Button, Key, screen: nutScreen } = await loadNut();
+      if (keyboard?.config) keyboard.config.autoDelayMs = 10;
+      if (mouse?.config) mouse.config.autoDelayMs = 10;
       switch (action.type) {
         case "click":
         case "double_click":
         case "right_click": {
-          await mouse.setPosition({ x: action.x, y: action.y });
-          const button = action.type === "right_click" ? Button.RIGHT : Button.LEFT;
-          await mouse.click(button);
-          if (action.type === "double_click") await mouse.click(Button.LEFT);
+          const target = await nutScreenSize(nutScreen);
+          const pos = mapImagePointToScreen(
+            { x: action.x, y: action.y },
+            lastImageSize || target,
+            target,
+          );
+          await mouse.setPosition(pos);
+          if (action.type === "right_click") await mouse.rightClick();
+          else if (action.type === "double_click") await mouse.doubleClick(Button.LEFT);
+          else await mouse.leftClick();
           return;
         }
         case "type":
           await keyboard.type(action.text);
           return;
-        case "key": {
-          const parts = parseKeyCombo(action.key);
-          const main = keyFor(parts[parts.length - 1]);
-          const mods = parts.slice(0, -1).map(keyFor);
-          await keyboard.pressKey(...mods, main);
+        case "key":
+          await pressKeyCombo(keyboard, action.key, Key, platform);
           return;
-        }
         case "scroll":
-          await mouse.scrollAmount(action.direction === "up" ? action.amount : -action.amount);
+          if (action.direction === "up") await mouse.scrollUp(action.amount);
+          else await mouse.scrollDown(action.amount);
           return;
         case "wait":
           return;

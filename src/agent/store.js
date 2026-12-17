@@ -46,6 +46,33 @@ export function createKeyStore({ safeStorage, fs, userDataPath }) {
   };
 }
 
+// Non-secret app preferences (e.g. whether every action asks for approval).
+// Stored as plain JSON in the app's userData folder.
+export function createSettingsStore({ fs, userDataPath }) {
+  const file = () => `${userDataPath()}/ozerfly-settings.json`;
+
+  function read() {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file(), "utf8"));
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  return {
+    load() {
+      return read();
+    },
+    save(partial) {
+      const next = { ...read(), ...partial };
+      fs.mkdirSync(userDataPath(), { recursive: true });
+      fs.writeFileSync(file(), JSON.stringify(next, null, 2));
+      return next;
+    },
+  };
+}
+
 // Redact helper used anywhere a config might be logged.
 export function redactConfig(config) {
   if (!config) return config;

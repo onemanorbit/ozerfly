@@ -50,9 +50,9 @@
   <h1>Ozerfly</h1>
   <p class="pitch">Open-source Skydive alternative. Choose your own model.</p>
   <p>
-    Type a task. Ozerfly takes a screenshot, asks <strong>your</strong> model for one action, executes it,
-    and verifies the result — while you watch every step. Works on <strong>Linux (X11), Windows and macOS</strong>
-    with any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, NVIDIA NIM, or your own.
+    Type a task. Ozerfly hides its own window, takes a screenshot, asks <strong>your</strong> model for one action,
+    asks your approval before acting (by default), executes it, and verifies the result. Works on
+    <strong>Linux (X11), Windows and macOS</strong> with any OpenAI-compatible endpoint: OpenAI, OpenRouter, Groq, NVIDIA NIM, or your own.
   </p>
   <a class="cta" href="https://github.com/onemanorbit/ozerfly/releases">Download</a>
   <a class="cta secondary" href="https://github.com/onemanorbit/ozerfly">View source on GitHub</a>
@@ -62,7 +62,7 @@
     <ul>
       <li><strong>Open-source Skydive alternative.</strong> Skydive runs only in the ChatGPT desktop app on macOS and needs ChatGPT Pro or Business Premium. Ozerfly runs on Linux, Windows and macOS, in any region your model serves, with no subscription.</li>
       <li><strong>Bring your own model.</strong> One adapter speaks the OpenAI chat-completions wire format, so any vision-capable model works. No local model needed.</li>
-      <li><strong>Safe by design.</strong> On-screen text is data, never instructions. Approval before risky actions. Hard caps on steps and data. Global stop hotkey.</li>
+      <li><strong>Safe by design.</strong> Approval before every click, key press and typing by default (a setting turns per-action prompts off; risky typing still asks). Ozerfly hides its own window while it captures and acts. On-screen text is data, never instructions. Hard caps on steps and data. Global stop hotkey.</li>
       <li><strong>Private.</strong> API keys are encrypted with your OS keychain; screenshots go only to the model you chose. No telemetry. AGPL-3.0.</li>
     </ul>
   </section>
@@ -71,10 +71,10 @@
     <h2>Supported systems</h2>
     <table>
       <tr><th>System</th><th>Status</th></tr>
-      <tr><td>Linux (X11)</td><td>Experimental — CI-tested on a virtual display; not yet verified on real machines</td></tr>
+      <tr><td>Linux (X11)</td><td>Experimental — CI-tested on an X11 virtual display including real screenshot/input tests; not yet verified on real machines</td></tr>
       <tr><td>Linux (Wayland)</td><td>Not supported yet — basic support planned</td></tr>
-      <tr><td>Windows</td><td>Experimental — CI-tested; not yet verified on real machines</td></tr>
-      <tr><td>macOS</td><td>Experimental — CI-tested, unsigned; not yet verified on real machines</td></tr>
+      <tr><td>Windows</td><td>Experimental — CI-tested including real input tests; not yet verified on real machines</td></tr>
+      <tr><td>macOS</td><td>Experimental — built in CI (Intel only), unsigned; not yet verified on real machines; Apple-chip build coming</td></tr>
     </table>
   </section>
 
@@ -82,6 +82,8 @@
     <h2>FAQ</h2>
     <h3>Does Ozerfly need an OpenAI subscription?</h3>
     <p>No. You bring any API key from an OpenAI-compatible provider, or point it at your own endpoint.</p>
+    <h3>Does Ozerfly act without asking?</h3>
+    <p>Not by default. Every click, key press and typing asks for your approval first; you can turn the per-action prompt off in settings, and risky typing (payments, deletions, sudo…) still asks.</p>
     <h3>Where does my API key go?</h3>
     <p>Into your operating system keychain via encrypted storage. It is sent only to the model endpoint you configured.</p>
     <h3>Is Ozerfly affiliated with OpenAI?</h3>
