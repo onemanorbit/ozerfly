@@ -22,7 +22,7 @@ The NVIDIA key is already set up. Use a vision-capable model for the desktop age
 - Name: Ozerfly. Repository and package name: ozerfly. Use exactly these.
 
 ## Rakazo-style principles
-- AGPL-3.0 licence (see Licence).
+- Apache-2.0 licence (see LICENSE and NOTICE).
 - Bring your own model and API key (OpenAI, Anthropic, Gemini, OpenRouter, any OpenAI-compatible endpoint).
 - One-command install. All setup happens inside the app; no config files to edit.
 - Keys, screenshots and logs stay on the user's machine, apart from what is sent to the chosen model.
@@ -40,9 +40,9 @@ As of December 2026 Skydive is macOS only, needs ChatGPT Pro or Business Premium
 - Show no paid plan as available until it actually works.
 
 ## Licence
-- Public repository: AGPL-3.0, with the full LICENSE file. Anyone who changes it and offers it as a service must publish their changes.
+- Public repository: Apache-2.0, with the full LICENSE and NOTICE files.
 - Hosted service and billing code: a separate private repository, ozerfly-cloud. It is not open source.
-- Keep the notices of any third-party code, and use only AGPL-compatible dependencies.
+- Keep the notices of any third-party code, per the NOTICE file.
 - Before accepting outside code, require a contributor licence agreement (draft it for the owner to approve).
 
 ## Positioning
