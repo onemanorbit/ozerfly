@@ -1,5 +1,7 @@
 # Open-source Skydive alternative. Choose your own model.
 
+![How Ozerfly works (illustration)](docs/ozerfly-how-it-works.gif)
+
 Ozerfly is a desktop agent: you type a task, it looks at your screen, clicks and types for you, and asks your approval before every action by default. It runs on Linux (X11), Windows and macOS, and works with any OpenAI-compatible model — OpenAI, OpenRouter, Groq, NVIDIA NIM or your own endpoint. No ChatGPT subscription needed.
 
 > Ozerfly is an independent project, not affiliated with or endorsed by OpenAI. Skydive is OpenAI's product.
