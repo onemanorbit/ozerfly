@@ -120,6 +120,8 @@ jobs:
             echo "## Notes"
             echo "- Early release: tested in CI — including real screenshot/mouse/keyboard tests and an end-to-end test of the packaged app against a real OS keychain, a window manager and a local mock model server — but not yet verified on real machines. All platforms are labelled experimental."
             echo "- By default Ozerfly asks before every click, key press and typing; a setting turns the per-action prompt off (risky typing still asks)."
+            echo "- Voice control: hold the mic button or press Ctrl+Alt+V and speak — transcribed locally with Whisper (English; the ~75 MB model downloads once and is cached for offline use). Say \"yes\" or \"no\" to answer an approval prompt while it is open."
+            echo "- First run now has a Test key button and suggested vision models."
             echo "- Bring your own model: any OpenAI-compatible endpoint. Your key stays in your OS keychain."
             echo "- No Ozerfly server. Screenshots and commands go only to the AI provider you choose."
           } > "${{ github.workspace }}/release-notes.md"
