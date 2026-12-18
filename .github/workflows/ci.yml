@@ -58,6 +58,19 @@ jobs:
           status=$?
           cat smoke.log
           grep -q OZERFLY_SMOKE_OK smoke.log && grep -q window-loaded smoke.log && echo "smoke ok" || exit 1
+      # Voice: transcribe a spoken WAV file with the local Whisper model.
+      # espeak-ng provides the audio, the model is downloaded once per run.
+      - name: Whisper voice test (Linux, local model)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends espeak-ng
+          espeak-ng -w hello.wav "hello world"
+          export OZERFLY_WHISPER_WAV="$PWD/hello.wav"
+          export OZERFLY_MODEL_DIR="$PWD/.model-cache"
+          xvfb-run -a npx vitest run tests/voice.whisper.test.js 2>&1 | tee whisper.log
+          grep -q "transcribes spoken English" whisper.log
       # Real driver: real desktopCapturer screenshot + real nut-js mouse/keyboard.
       - name: Real driver test under Xvfb (scale 1)
         if: runner.os == 'Linux'

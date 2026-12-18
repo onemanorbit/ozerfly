@@ -44,6 +44,8 @@ export async function runTask({
       return { status: "stopped", steps: step - 1 };
     }
 
+    const stepStarted = Date.now();
+
     let imageBase64 = null;
     let screenSize;
     try {
@@ -78,10 +80,11 @@ export async function runTask({
 
     // eslint-disable-next-line no-await-in-loop
     const action = model.normalize(raw, screenSize);
-    logger({ level: "info", message: `Step ${step}: ${describe(action)}` });
+    const stepDurationMs = Date.now() - stepStarted;
+    logger({ level: "info", message: `Step ${step}: ${describe(action)} (${(stepDurationMs / 1000).toFixed(1)}s)` });
 
     if (action.type === "done") {
-      logger({ level: "success", message: `Done: ${action.note}` });
+      logger({ level: "success", message: `Done: ${action.note} (${((Date.now() - stepStarted) / 1000).toFixed(1)}s)` });
       return { status: "done", steps: step, note: action.note };
     }
     if (action.type === "fail") {
@@ -101,7 +104,6 @@ export async function runTask({
       // eslint-disable-next-line no-continue
       continue;
     }
-
     const risk = assessRisk(action, { confirmAll });
     if (risk.needsApproval && approval) {
       logger({ level: "warn", message: `Approval needed: ${risk.reason}` });

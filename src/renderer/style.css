@@ -26,6 +26,15 @@ section { padding: 10px 12px; }
 .row.checkbox label { width: auto; color: #e6e6e6; display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .row.checkbox input { flex: none; }
 #safety { border-top: 1px solid #23262e; }
+#first-run {
+  border-top: 1px solid #2f6feb;
+  background: #121a2a;
+}
+#first-run h2 { font-size: 14px; margin: 0 0 6px; }
+#first-run .row label { width: 80px; }
+.hint.ok { color: #57d98a; }
+.hint.bad { color: #ff8080; }
+.hint.warn { color: #ffd57a; }
 input, select, textarea {
   flex: 1; background: #171a21; color: #e6e6e6;
   border: 1px solid #2a2e38; border-radius: 6px; padding: 6px 8px;
@@ -40,6 +49,13 @@ button:hover { background: #3b7bf5; }
 button:disabled { opacity: 0.4; cursor: default; }
 button.secondary { background: #23262e; }
 button.danger { background: #8a1f1f; }
+button.icon {
+  background: #23262e; font-size: 15px; line-height: 1;
+  padding: 6px 10px;
+}
+button.icon.recording {
+  background: #8a1f1f; box-shadow: 0 0 0 2px #ff8080 inset;
+}
 .hint { font-size: 11px; color: #6b7280; margin: 4px 0 0; }
 
 #approval { border-top: 1px solid #3a3014; background: #1c1a12; }

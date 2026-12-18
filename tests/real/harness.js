@@ -10,7 +10,7 @@
 import { app, BrowserWindow, desktopCapturer, nativeImage, screen } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createNutDriver, parsePngSize } from "../../src/agent/actions.js";
+import { createNutDriver } from "../../src/agent/actions.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCALE = Number(process.env.OZERFLY_TEST_SCALE || "1");
@@ -40,27 +40,29 @@ async function waitFor(fn, label, { timeout = 5000, interval = 50 } = {}) {
   throw new Error(`timed out waiting for ${label}`);
 }
 
-function channelStats(pngBuffer) {
-  const img = nativeImage.createFromBuffer(pngBuffer);
-  assert(!img.isEmpty(), "PNG should decode with nativeImage");
-  const bmp = img.toBitmap();
+function channelStats(jpegBuffer) {
+  const image = nativeImage.createFromBuffer(jpegBuffer);
+  assert(!image.isEmpty(), "screenshot decodes to an image");
+  const { width, height } = image.getSize();
+  // toBitmap() gives 32-bit BGRA pixels.
+  const bmp = image.toBitmap();
   const counts = [0, 0, 0];
   let total = 0;
   for (let i = 0; i + 3 < bmp.length; i += 4) {
-    const c0 = bmp[i];
-    const c1 = bmp[i + 1];
-    const c2 = bmp[i + 2];
-    const max = Math.max(c0, c1, c2);
-    const min = Math.min(c0, c1, c2);
+    const b = bmp[i];
+    const g = bmp[i + 1];
+    const r = bmp[i + 2];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
     if (max > 150 && min < 80) {
-      if (max === c0) counts[0] += 1;
-      else if (max === c1) counts[1] += 1;
+      if (max === r) counts[0] += 1;
+      else if (max === g) counts[1] += 1;
       else counts[2] += 1;
     }
     total += 1;
   }
   const dominant = counts.indexOf(Math.max(...counts));
-  return { counts, dominant, total, imageSize: img.getSize() };
+  return { counts, dominant, total, imageSize: { width, height } };
 }
 
 async function main() {
@@ -102,34 +104,37 @@ async function main() {
   info.rects = rects;
   info.content = content;
 
-  // ---- Screenshot: valid PNG of the real screen -------------------------
+  // ---- Screenshot: valid JPEG of the real screen --------------------------
   const shot = await driver.screenshot();
+  assert(shot.mime === "image/jpeg", "screenshot is a JPEG");
   assert(typeof shot.base64 === "string" && shot.base64.length > 100, "screenshot returns base64");
   assert(!shot.base64.includes("[object"), "screenshot is not a stringified object");
-  const png = Buffer.from(shot.base64, "base64");
-  const pngSize = parsePngSize(png);
-  assert(pngSize.width === shot.size.width && pngSize.height === shot.size.height, "reported size equals PNG pixel size");
-  assert(png.includes(Buffer.from("IEND")), "PNG is complete (has IEND chunk)");
+  const jpeg = Buffer.from(shot.base64, "base64");
+  const jpegStats = await channelStats(jpeg);
+  assert(
+    jpegStats.imageSize.width === shot.size.width && jpegStats.imageSize.height === shot.size.height,
+    "reported size equals JPEG pixel size",
+  );
+  assert(shot.size.width <= 1280 && shot.size.height <= 1280, "screenshot downscaled to max side 1280");
   const dip = display.size;
   const sf = display.scaleFactor || 1;
   const expectedPhysical = { width: Math.round(dip.width * sf), height: Math.round(dip.height * sf) };
   assert(
-    pngSize.width >= dip.width && pngSize.height >= dip.height,
-    `screenshot ${pngSize.width}x${pngSize.height} is at least display size ${dip.width}x${dip.height}`,
+    shot.size.width >= dip.width && shot.size.height >= dip.height,
+    `screenshot ${shot.size.width}x${shot.size.height} is at least display size ${dip.width}x${dip.height}`,
   );
-  const aspectPng = pngSize.width / pngSize.height;
+  const aspectJpeg = shot.size.width / shot.size.height;
   const aspectDip = dip.width / dip.height;
-  assert(Math.abs(aspectPng - aspectDip) < 0.03, `screenshot aspect ${aspectPng} matches display aspect ${aspectDip}`);
-  info.screenshot = { pngSize, dip, scaleFactor: sf, expectedPhysical };
+  assert(Math.abs(aspectJpeg - aspectDip) < 0.03, `screenshot aspect ${aspectJpeg} matches display aspect ${aspectDip}`);
+  info.screenshot = { jpegSize: shot.size, dip, scaleFactor: sf, expectedPhysical };
 
   // The screenshot must show the live screen: changing the window background
   // must change the dominant screen colour in the capture.
-  const redStats = channelStats(png);
+  const redStats = jpegStats;
   await win.webContents.executeJavaScript(`window.__setBackground("rgb(20, 20, 220)")`);
   await sleep(450);
   const shot2 = await driver.screenshot();
-  const png2 = Buffer.from(shot2.base64, "base64");
-  const blueStats = channelStats(png2);
+  const blueStats = await channelStats(Buffer.from(shot2.base64, "base64"));
   assert(redStats.total > 0 && blueStats.total > 0, "decoded screenshots have pixels");
   assert(Math.max(...redStats.counts) > redStats.total * 0.05, "red window shows many red pixels on screen");
   assert(Math.max(...blueStats.counts) > blueStats.total * 0.05, "blue window shows many blue pixels on screen");
@@ -150,7 +155,7 @@ async function main() {
     x: content.x + rects.ta.left + rects.ta.width / 2,
     y: content.y + rects.ta.top + rects.ta.height / 2,
   };
-  await driver.execute({ type: "click", ...dipToImage(taCenter.x, taCenter.y, pngSize) });
+  await driver.execute({ type: "click", ...dipToImage(taCenter.x, taCenter.y, shot.size) });
   await waitFor(
     async () => (await win.webContents.executeJavaScript("window.__events.some(e => e.type === 'mousedown')")),
     "textarea mousedown",
@@ -211,7 +216,7 @@ async function main() {
     x: content.x + rects.btn.left + rects.btn.width / 2,
     y: content.y + rects.btn.top + rects.btn.height / 2,
   };
-  await driver.execute({ type: "click", ...dipToImage(btnCenter.x, btnCenter.y, pngSize) });
+  await driver.execute({ type: "click", ...dipToImage(btnCenter.x, btnCenter.y, shot.size) });
   await waitFor(
     () => win.webContents.executeJavaScript("window.__state.btnClicks === 1"),
     "button receives click",
@@ -229,7 +234,7 @@ async function main() {
     x: content.x + rects.scroller.left + rects.scroller.width / 2,
     y: content.y + rects.scroller.top + rects.scroller.height / 2,
   };
-  await driver.execute({ type: "click", ...dipToImage(scrollerCenter.x, scrollerCenter.y, pngSize) });
+  await driver.execute({ type: "click", ...dipToImage(scrollerCenter.x, scrollerCenter.y, shot.size) });
   await win.webContents.executeJavaScript("window.__resetEvents()");
   await driver.execute({ type: "scroll", direction: "down", amount: 3 });
   await waitFor(

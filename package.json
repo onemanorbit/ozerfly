@@ -1,7 +1,7 @@
 {
   "name": "ozerfly",
   "productName": "Ozerfly",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Open-source Skydive alternative. Choose your own model.",
   "license": "Apache-2.0",
   "author": "onemanorbit",
@@ -21,7 +21,8 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@nut-tree-fork/nut-js": "^4.2.0"
+    "@nut-tree-fork/nut-js": "^4.2.0",
+    "@xenova/transformers": "^2.17.2"
   },
   "devDependencies": {
     "electron": "42.11.16",
@@ -29,7 +30,8 @@
     "vitest": "4.1.11"
   },
   "overrides": {
-    "tar": "8.0.2"
+    "tar": "8.0.2",
+    "sharp": "^0.35.6"
   },
   "desktopName": "ozerfly.desktop"
 }
