@@ -6,7 +6,7 @@ Use GitHub's **private vulnerability reporting** for this repository (Security t
 
 ## Scope
 
-- `ozerfly` (this repository): the desktop agent, AGPL-3.0.
+- `ozerfly` (this repository): the desktop agent, Apache-2.0.
 - `ozerfly-cloud` (private): hosted service and billing code — report issues through the same private channel.
 
 ## Data flow promises

@@ -7,7 +7,7 @@ Ozerfly is a desktop agent: you type a task, it looks at your screen, clicks and
 > Ozerfly is an independent project, not affiliated with or endorsed by OpenAI. Skydive is OpenAI's product.
 
 [![CI](https://github.com/onemanorbit/ozerfly/actions/workflows/ci.yml/badge.svg)](https://github.com/onemanorbit/ozerfly/actions/workflows/ci.yml)
-[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue.svg)](LICENSE)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 
 ## Install
 
@@ -57,11 +57,11 @@ Use a **vision-capable** model; Ozerfly tells you if your model rejects images. 
 
 Per [OpenAI's announcement](https://openai.com/index/meet-skydive/) and [help centre](https://help.openai.com/articles/20001745): Skydive is available only in the ChatGPT desktop app for macOS (macOS 26+); Windows is announced but not yet available; there is no Linux version. It requires ChatGPT Pro (not available to Pro subscribers in the EEA, UK and Switzerland yet) or a Business Premium seat. Availability may change — check OpenAI's pages.
 
-Ozerfly: Linux, Windows and macOS; your choice of model and region; no subscription. AGPL-3.0, an action log you can read, approval before every click/key/typing by default, and hard caps that stop runaway agents.
+Ozerfly: Linux, Windows and macOS; your choice of model and region; no subscription. Apache-2.0, an action log you can read, approval before every click/key/typing by default, and hard caps that stop runaway agents.
 
 ## Ozerfly Pro (planned) — waitlist
 
-Ozerfly is and stays free and open source (AGPL-3.0). A paid **Pro** tier is *planned* (target: $29/month or $290/year) for hosted conveniences; the desktop app itself remains free. Pro unlocks when 50 people join the waitlist.
+Ozerfly is and stays free and open source (Apache-2.0). A paid **Pro** tier is *planned* (target: $29/month or $290/year) for hosted conveniences; the desktop app itself remains free. Pro unlocks when 50 people join the waitlist.
 
 **[Join the Pro waitlist](https://tally.so/r/jeMoq9)** — the form (hosted by Tally) asks only for your email address. We use it only to tell you when Pro becomes available: no marketing mail, no sharing, and you can ask for your address to be deleted at any time.
 
@@ -86,4 +86,4 @@ npm run test:real          # real screenshot + real mouse/keyboard test (needs a
 - The end-to-end test (`tests/e2e/e2e.js` + `tests/e2e/run-ci.sh`) runs the **packaged app** on a virtual display with a real OS keychain (dbus + gnome-keyring), a window manager and a local mock model server: it saves a key through the UI, runs a task, clicks Approve, and asserts the text and Enter key arrive in another window. It runs in CI only (it must never run on a real display).
 - Architecture notes and the reasoning behind choices: [DECISIONS.md](DECISIONS.md). User-reported gaps in comparable projects: [GAPS.md](GAPS.md).
 - Security policy and private vulnerability reporting: [SECURITY.md](SECURITY.md).
-- Licence: [AGPL-3.0](LICENSE). If you modify Ozerfly and offer it as a service, you must publish your changes. The hosted/billing code lives separately in a private repo and is not open source.
+- Licence: [Apache-2.0](LICENSE).

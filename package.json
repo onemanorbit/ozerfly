@@ -3,7 +3,7 @@
   "productName": "Ozerfly",
   "version": "0.1.2",
   "description": "Open-source Skydive alternative. Choose your own model.",
-  "license": "AGPL-3.0-only",
+  "license": "Apache-2.0",
   "author": "onemanorbit",
   "homepage": "https://github.com/onemanorbit/ozerfly",
   "repository": "github:onemanorbit/ozerfly",

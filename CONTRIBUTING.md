@@ -1,6 +1,6 @@
 # Contributing to Ozerfly
 
-Thanks for wanting to help! Ozerfly is an open-source Skydive alternative (AGPL-3.0): a desktop agent where you type a task, it looks at your screen, clicks and types for you, and asks your approval before every action by default.
+Thanks for wanting to help! Ozerfly is an open-source Skydive alternative (Apache-2.0): a desktop agent where you type a task, it looks at your screen, clicks and types for you, and asks your approval before every action by default.
 
 ## Ground rules
 
@@ -37,4 +37,4 @@ Trusted contributors who submit several well-reviewed PRs can ask a current main
 
 ## License
 
-Ozerfly is AGPL-3.0. By contributing, you agree your contributions are licensed under AGPL-3.0.
+Ozerfly is Apache-2.0. By contributing, you agree your contributions are licensed under Apache-2.0.

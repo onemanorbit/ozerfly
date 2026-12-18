@@ -1,6 +1,6 @@
 appId: org.onemanorbit.ozerfly
 productName: Ozerfly
-copyright: AGPL-3.0
+copyright: Copyright 2026 onemanorbit
 artifactName: "${productName}-${version}.${ext}"
 directories:
   output: dist
