@@ -13,11 +13,19 @@ let currentApprovalId = null;
 let approvalVisible = false;
 
 let voiceSettings = { voiceEnabled: true, voiceReviewFirst: false, voiceReplies: true, whisperModel: "tiny" };
-let mediaRecorder = null;
-let recordingStream = null;
-let recordingChunks = [];
-let recordingMode = null;
-let discardNextStop = false;
+let audioCtx = null;
+let captureStream = null;
+let captureSource = null;
+let captureNode = null;
+let captureSink = null;
+let captureChunks = [];
+let captureSize = 0;
+let captureMode = null;
+let captureSampleRate = 48000;
+let micUnavailable = false;
+let captureStarting = false;
+let approvalTranscribing = false;
+let lastApprovalTry = 0;
 
 const synth = typeof window.speechSynthesis !== "undefined" ? window.speechSynthesis : null;
 
@@ -99,87 +107,131 @@ function speak(text) {
   }
 }
 
-function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("could not read the recording"));
-    reader.onload = () => {
-      const result = String(reader.result || "");
-      const comma = result.indexOf(",");
-      resolve(comma >= 0 ? result.slice(comma + 1) : result);
-    };
-    reader.readAsDataURL(blob);
-  });
+function int16ToBase64(int16) {
+  const bytes = new Uint8Array(int16.buffer, int16.byteOffset, int16.byteLength);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
 }
 
-async function startRecording(mode, timeslice = 0) {
-  if (mediaRecorder && mediaRecorder.state !== "inactive") return false;
+function concatChunks(chunks) {
+  let total = 0;
+  for (const chunk of chunks) total += chunk.length;
+  const out = new Int16Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
+}
+
+async function transcribePcm(int16, sampleRate) {
+  return window.ozerfly.transcribeVoice(int16ToBase64(int16), sampleRate, voiceSettings.whisperModel);
+}
+
+function cleanupCapture() {
   try {
-    recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    captureNode?.disconnect();
+    captureSource?.disconnect();
+    captureSink?.disconnect();
+  } catch {
+    // Already disconnected.
+  }
+  try {
+    captureStream?.getTracks().forEach((track) => track.stop());
+  } catch {
+    // The stream may already be closed.
+  }
+  captureNode = null;
+  captureSource = null;
+  captureSink = null;
+  captureStream = null;
+  captureChunks = [];
+  captureSize = 0;
+  captureMode = null;
+}
+
+async function startCapture(mode) {
+  if (captureNode || captureStarting) return false;
+  if (mode === "approval" && micUnavailable) return false;
+  captureStarting = true;
+  try {
+    captureStream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    });
   } catch (err) {
+    captureStarting = false;
+    micUnavailable = true;
     log("error", `Microphone unavailable: ${err.message}`);
     speak("Microphone unavailable");
     return false;
   }
-  const mimeType = typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("audio/wav") ? "audio/wav" : "";
-  const recorder = mimeType ? new MediaRecorder(recordingStream, { mimeType }) : new MediaRecorder(recordingStream);
-  mediaRecorder = recorder;
-  recordingChunks = [];
-  recordingMode = mode;
-  recorder.ondataavailable = (event) => {
-    if (!event.data || !event.data.size) return;
-    recordingChunks.push(event.data);
-    if (mode === "approval") handleApprovalChunk(event.data);
-  };
-  recorder.onstop = async () => {
-    const chunks = recordingChunks;
-    const stoppedMode = recordingMode;
-    recordingChunks = [];
-    recordingMode = null;
-    mediaRecorder = null;
-    try {
-      recordingStream?.getTracks().forEach((track) => track.stop());
-    } catch {
-      // The stream may already be closed.
-    }
-    recordingStream = null;
-    setVoiceStatus("");
-    if (discardNextStop) {
-      discardNextStop = false;
-      return;
-    }
-    if (stoppedMode === "dictation") await transcribeDictation(chunks);
-  };
-  recorder.start(timeslice);
-  setVoiceStatus(mode === "approval" ? "listening for yes/no" : "listening");
-  return true;
+  captureStarting = false;
+  try {
+    if (!audioCtx) audioCtx = new AudioContext();
+    if (audioCtx.state === "suspended") await audioCtx.resume().catch(() => {});
+    captureSampleRate = audioCtx.sampleRate || 48000;
+    captureSource = audioCtx.createMediaStreamSource(captureStream);
+    captureNode = audioCtx.createScriptProcessor(4096, 1, 1);
+    // A silent sink keeps the processor running without playing the mic back.
+    captureSink = audioCtx.createGain();
+    captureSink.gain.value = 0;
+    captureChunks = [];
+    captureSize = 0;
+    captureMode = mode;
+    captureNode.onaudioprocess = (event) => {
+      const input = event.inputBuffer.getChannelData(0);
+      const pcm = new Int16Array(input.length);
+      for (let i = 0; i < input.length; i++) {
+        const s = Math.max(-1, Math.min(1, input[i]));
+        pcm[i] = Math.round(s < 0 ? s * 32768 : s * 32767);
+      }
+      captureChunks.push(pcm);
+      captureSize += pcm.length;
+      if (captureMode === "approval") maybeTranscribeApproval();
+    };
+    captureSource.connect(captureNode);
+    captureNode.connect(captureSink);
+    captureSink.connect(audioCtx.destination);
+    setVoiceStatus(mode === "approval" ? "listening for yes/no" : "listening");
+    return true;
+  } catch (err) {
+    cleanupCapture();
+    log("error", `Could not start the microphone: ${err.message}`);
+    return false;
+  }
 }
 
-function stopRecording(discard = false) {
-  if (!mediaRecorder || mediaRecorder.state === "inactive") return;
-  discardNextStop = discard;
-  try {
-    mediaRecorder.stop();
-  } catch {
-    // Already stopped.
-  }
+function stopCapture(discard = false) {
+  if (!captureNode) return;
+  const chunks = captureChunks;
+  const mode = captureMode;
+  cleanupCapture();
+  setVoiceStatus("");
+  if (!discard && mode === "dictation") transcribeDictation(chunks);
 }
 
 async function transcribeDictation(chunks) {
   if (!chunks.length) return;
   setVoiceStatus("transcribing");
   try {
-    const blob = new Blob(chunks, { type: "audio/wav" });
-    const wav = await blobToBase64(blob);
-    const result = await window.ozerfly.transcribeVoice(wav, voiceSettings.whisperModel);
-    if (!result?.ok) {
+    const pcm = concatChunks(chunks);
+    if (!pcm.length) {
       setVoiceStatus("");
+      return;
+    }
+    const result = await transcribePcm(pcm, captureSampleRate);
+    setVoiceStatus("");
+    if (!result?.ok) {
       log("error", `Voice: ${result?.error || "transcription failed"}`);
       speak("Voice transcription failed");
       return;
     }
     const text = String(result.text || "").trim();
-    setVoiceStatus("");
     if (!text) {
       log("warn", "Voice: nothing understood.");
       speak("I did not catch that");
@@ -200,17 +252,28 @@ async function transcribeDictation(chunks) {
   }
 }
 
-async function handleApprovalChunk(blob) {
-  if (!approvalVisible || !currentApprovalId) return;
+async function maybeTranscribeApproval() {
+  if (approvalTranscribing || !approvalVisible || currentApprovalId == null) return;
+  if (captureSize < Math.round(captureSampleRate * 1.5)) return;
+  const now = Date.now();
+  if (now - lastApprovalTry < 1500) return;
+  lastApprovalTry = now;
+  approvalTranscribing = true;
+  // Transcribe the most recent couple of seconds of speech.
+  const all = concatChunks(captureChunks);
+  const max = Math.round(captureSampleRate * 2.5);
+  const recent = all.length > max ? all.subarray(all.length - max) : all;
   try {
-    const wav = await blobToBase64(blob);
-    const result = await window.ozerfly.transcribeVoice(wav, voiceSettings.whisperModel);
-    if (!result?.ok || !result.approval) return;
-    log("info", `Voice approval: ${result.approval}`);
-    if (result.approval === "approve") approveCurrent();
-    else declineCurrent();
+    const result = await transcribePcm(recent, captureSampleRate);
+    if (result?.ok && result.approval && approvalVisible) {
+      log("info", `Voice approval: ${result.approval}`);
+      if (result.approval === "approve") approveCurrent();
+      else declineCurrent();
+    }
   } catch {
     // Ignore a failed chunk; the next one may work.
+  } finally {
+    approvalTranscribing = false;
   }
 }
 
@@ -219,15 +282,13 @@ async function toggleVoice() {
     log("warn", "Voice control is off — turn it on in the settings above.");
     return;
   }
-  if (mediaRecorder && mediaRecorder.state !== "inactive") {
-    stopRecording(false);
+  if (captureNode) {
+    stopCapture(false);
     return;
   }
-  if (approvalVisible) {
-    await startRecording("approval", 1500);
-    return;
-  }
-  await startRecording("dictation", 0);
+  micUnavailable = false;
+  if (approvalVisible) await startCapture("approval");
+  else await startCapture("dictation");
 }
 
 async function saveVoiceSettings() {
@@ -380,7 +441,7 @@ async function run() {
   if (running) return;
   const task = el("task").value.trim();
   if (!task) return log("warn", "Type a task first.");
-  if (mediaRecorder && mediaRecorder.state !== "inactive") stopRecording(true);
+  if (captureNode) stopCapture(true);
   if (!state?.hasKey) {
     log("error", "Save your API key first — fill in the provider, model and key above.");
     showFirstRun(true);
@@ -426,8 +487,8 @@ window.ozerfly.onApproval(({ id, action, reason }) => {
   el("approval-action").textContent = JSON.stringify(action, null, 2);
   el("approval").classList.remove("hidden");
   speak("Approval needed");
-  if (voiceSettings.voiceEnabled && !mediaRecorder) {
-    startRecording("approval", 1500);
+  if (voiceSettings.voiceEnabled && !captureNode) {
+    startCapture("approval");
   }
 });
 
@@ -436,7 +497,7 @@ function approveCurrent() {
   const id = currentApprovalId;
   currentApprovalId = null;
   approvalVisible = false;
-  stopRecording(true);
+  stopCapture(true);
   el("approval").classList.add("hidden");
   window.ozerfly.approvalResponse({ id, approved: true });
 }
@@ -446,7 +507,7 @@ function declineCurrent() {
   const id = currentApprovalId;
   currentApprovalId = null;
   approvalVisible = false;
-  stopRecording(true);
+  stopCapture(true);
   el("approval").classList.add("hidden");
   window.ozerfly.approvalResponse({ id, approved: false });
 }

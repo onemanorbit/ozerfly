@@ -10,7 +10,7 @@ import { callModel, buildVisionMessages, joinUrl } from "./agent/model.js";
 import { SYSTEM_PROMPT, normalizeAction } from "./agent/prompts.js";
 import { detectSession } from "./agent/session.js";
 import { createKeyStore, createSettingsStore, redactConfig } from "./agent/store.js";
-import { configureWhisper, matchVoiceApproval, transcribeAudio, wavToInt16, DEFAULT_WHISPER_MODEL } from "./agent/voice.js";
+import { configureWhisper, matchVoiceApproval, transcribeAudio, DEFAULT_WHISPER_MODEL } from "./agent/voice.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SMOKE = process.env.OZERFLY_SMOKE === "1" || process.argv.includes("--smoke");
@@ -276,14 +276,18 @@ ipcMain.handle("ozerfly:setVoiceSettings", (_e, value) => {
   return true;
 });
 
-// Transcribe a recorded WAV (base64) locally with Whisper. The audio never
+// Transcribe recorded 16-bit PCM (base64) locally with Whisper. The audio never
 // leaves the machine; only the resulting text is returned to the renderer.
 ipcMain.handle("ozerfly:transcribe", async (_e, payload) => {
-  const wav = payload?.wav;
-  if (!wav) return { ok: false, error: "no audio was recorded" };
+  const pcm = payload?.pcm;
+  if (!pcm) return { ok: false, error: "no audio was recorded" };
   try {
-    const { int16, sampleRate } = wavToInt16(Buffer.from(wav, "base64"));
-    if (!int16.length) return { ok: false, error: "the recording was empty" };
+    const buf = Buffer.from(pcm, "base64");
+    const sampleCount = Math.floor(buf.byteLength / 2);
+    if (!sampleCount) return { ok: false, error: "the recording was empty" };
+    const int16 = new Int16Array(sampleCount);
+    for (let i = 0; i < sampleCount; i++) int16[i] = buf.readInt16LE(i * 2);
+    const sampleRate = Number(payload?.sampleRate) || 48000;
     const text = await transcribeAudio(int16, sampleRate, {
       model: payload?.model || DEFAULT_WHISPER_MODEL,
       onProgress: (info) => {
@@ -324,7 +328,6 @@ ipcMain.handle("ozerfly:runTask", async (_e, task) => {
   stopRequested = false;
   taskAbort = new AbortController();
   globalShortcut.register(STOP_ACCELERATOR, requestStop);
-  globalShortcut.register(VOICE_ACCELERATOR, () => send("ozerfly:voice-toggle"));
   try {
     const driver = FAKE
       ? fakeDriver
@@ -352,7 +355,6 @@ ipcMain.handle("ozerfly:runTask", async (_e, task) => {
     return { status: "error", error: err.message };
   } finally {
     globalShortcut.unregister(STOP_ACCELERATOR);
-    globalShortcut.unregister(VOICE_ACCELERATOR);
     showWindow();
     running = false;
     taskAbort = null;
