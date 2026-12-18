@@ -15,12 +15,12 @@ describeWithAudio("local Whisper transcription", () => {
     }
   });
 
-  it("transcribes spoken English from a WAV file", async () => {
+  it("transcribes spoken English from a WAV file", { timeout: 15 * 60 * 1000 }, async () => {
     const wav = fs.readFileSync(WAV_PATH);
     const { int16, sampleRate } = wavToInt16(wav);
     expect(int16.length).toBeGreaterThan(0);
     const text = await transcribeAudio(int16, sampleRate, { model: "tiny" });
     expect(text.length).toBeGreaterThan(0);
     expect(text.toLowerCase()).toContain("hello");
-  }, { timeout: 15 * 60 * 1000 });
+  });
 });
