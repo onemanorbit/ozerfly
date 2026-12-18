@@ -36,6 +36,29 @@ async function loadNut() {
   return nutModule;
 }
 
+// Screenshots are downscaled and encoded as JPEG with Electron's own
+// nativeImage, so no extra native dependency has to ship with the app.
+export const SCREENSHOT_MAX_SIDE = 1280;
+export const SCREENSHOT_JPEG_QUALITY = 70;
+
+export function encodeScreenshot(image, { maxSide = SCREENSHOT_MAX_SIDE, quality = SCREENSHOT_JPEG_QUALITY } = {}) {
+  if (!image || typeof image.getSize !== "function") {
+    throw new Error("no screenshot image");
+  }
+  const { width, height } = image.getSize();
+  if (!width || !height) throw new Error("screenshot has zero size");
+  const longest = Math.max(width, height);
+  const scaled = longest > maxSide
+    ? image.resize({
+        width: Math.round((width * maxSide) / longest),
+        height: Math.round((height * maxSide) / longest),
+        quality: "good",
+      })
+    : image;
+  const size = scaled.getSize();
+  return { base64: scaled.toJPEG(quality).toString("base64"), size };
+}
+
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 // Read the pixel dimensions straight from the PNG header, so the size reported
@@ -206,10 +229,9 @@ export function createNutDriver({ desktopCapturer, screen, platform = process.pl
       if (!thumbnail || thumbnail.isEmpty()) {
         throw new Error("could not capture the screen");
       }
-      const png = thumbnail.toPNG();
-      const size = parsePngSize(png);
-      lastImageSize = size;
-      return { base64: png.toString("base64"), size };
+      const shot = encodeScreenshot(thumbnail);
+      lastImageSize = shot.size;
+      return { base64: shot.base64, size: shot.size, mime: "image/jpeg" };
     },
     async getScreenSize() {
       const { screen: nutScreen } = await loadNut();

@@ -1,20 +1,22 @@
 // Ozerfly main process.
-import { app, BrowserWindow, ipcMain, desktopCapturer, screen, globalShortcut, shell, safeStorage } from "electron";
+import { app, BrowserWindow, ipcMain, desktopCapturer, screen, globalShortcut, shell, safeStorage, session } from "electron";
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runTask } from "./agent/loop.js";
 import { createNutDriver, createFakeDriver } from "./agent/actions.js";
 import { createFakeModel, SCRIPT_SUCCESS } from "./agent/fakeModel.js";
-import { callModel, buildVisionMessages } from "./agent/model.js";
+import { callModel, buildVisionMessages, joinUrl } from "./agent/model.js";
 import { SYSTEM_PROMPT, normalizeAction } from "./agent/prompts.js";
 import { detectSession } from "./agent/session.js";
 import { createKeyStore, createSettingsStore, redactConfig } from "./agent/store.js";
+import { configureWhisper, matchVoiceApproval, transcribeAudio, DEFAULT_WHISPER_MODEL } from "./agent/voice.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SMOKE = process.env.OZERFLY_SMOKE === "1" || process.argv.includes("--smoke");
 const FAKE = process.env.OZERFLY_FAKE === "1" || SMOKE;
 const STOP_ACCELERATOR = "CommandOrControl+Alt+S";
+const VOICE_ACCELERATOR = "CommandOrControl+Alt+V";
 
 app.setName("Ozerfly");
 
@@ -188,6 +190,60 @@ ipcMain.handle("ozerfly:saveKey", (_e, config) => {
   return true;
 });
 
+const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+ipcMain.handle("ozerfly:testKey", async (_e, config) => {
+  if (!config?.baseUrl || !config?.apiKey || !config?.model) {
+    return { ok: false, result: "error", message: "Provider, base URL, model and API key are required." };
+  }
+  try {
+    const res = await fetch(joinUrl(config.baseUrl, "chat/completions"), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.model,
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "Reply with exactly the word: ok" },
+              { type: "image_url", image_url: { url: `data:image/png;base64,${TINY_PNG}` } },
+            ],
+          },
+        ],
+        max_tokens: 5,
+        temperature: 0,
+      }),
+    });
+    const body = await res.text();
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
+        return { ok: true, result: "rejected" };
+      }
+      if (/image|vision|multimodal|content part|image_url/i.test(body) && (res.status === 400 || res.status === 404 || res.status === 422)) {
+        return { ok: true, result: "vision-unsupported" };
+      }
+      return { ok: true, result: "error", message: `API error ${res.status}: ${body.slice(0, 200)}` };
+    }
+    let data;
+    try {
+      data = JSON.parse(body);
+    } catch {
+      return { ok: true, result: "error", message: "model API returned non-JSON body" };
+    }
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== "string" || !content.trim()) {
+      return { ok: true, result: "error", message: "model returned empty content" };
+    }
+    return { ok: true, result: "works", message: content.trim() };
+  } catch (err) {
+    return { ok: false, result: "error", message: `could not reach the model: ${err.message}` };
+  }
+});
+
 ipcMain.handle("ozerfly:clearKey", () => {
   keyStore.clear();
   return true;
@@ -196,6 +252,53 @@ ipcMain.handle("ozerfly:clearKey", () => {
 ipcMain.handle("ozerfly:setConfirmEveryAction", (_e, value) => {
   settingsStore.save({ confirmEveryAction: Boolean(value) });
   return true;
+});
+
+ipcMain.handle("ozerfly:getVoiceSettings", () => {
+  const s = settingsStore.load();
+  return {
+    voiceEnabled: s.voiceEnabled !== false,
+    voiceReviewFirst: s.voiceReviewFirst === true,
+    voiceReplies: s.voiceReplies !== false,
+    whisperModel: s.whisperModel || DEFAULT_WHISPER_MODEL,
+  };
+});
+
+ipcMain.handle("ozerfly:setVoiceSettings", (_e, value) => {
+  const s = settingsStore.load();
+  settingsStore.save({
+    ...s,
+    voiceEnabled: value.voiceEnabled !== false,
+    voiceReviewFirst: Boolean(value.voiceReviewFirst),
+    voiceReplies: value.voiceReplies !== false,
+    whisperModel: value.whisperModel || DEFAULT_WHISPER_MODEL,
+  });
+  return true;
+});
+
+// Transcribe recorded 16-bit PCM (base64) locally with Whisper. The audio never
+// leaves the machine; only the resulting text is returned to the renderer.
+ipcMain.handle("ozerfly:transcribe", async (_e, payload) => {
+  const pcm = payload?.pcm;
+  if (!pcm) return { ok: false, error: "no audio was recorded" };
+  try {
+    const buf = Buffer.from(pcm, "base64");
+    const sampleCount = Math.floor(buf.byteLength / 2);
+    if (!sampleCount) return { ok: false, error: "the recording was empty" };
+    const int16 = new Int16Array(sampleCount);
+    for (let i = 0; i < sampleCount; i++) int16[i] = buf.readInt16LE(i * 2);
+    const sampleRate = Number(payload?.sampleRate) || 48000;
+    const text = await transcribeAudio(int16, sampleRate, {
+      model: payload?.model || DEFAULT_WHISPER_MODEL,
+      onProgress: (info) => {
+        const progress = typeof info?.progress === "number" ? info.progress : null;
+        send("ozerfly:voice-progress", { progress, file: info?.file || null });
+      },
+    });
+    return { ok: true, text, approval: matchVoiceApproval(text) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 });
 
 ipcMain.handle("ozerfly:stopTask", () => {
@@ -259,7 +362,19 @@ ipcMain.handle("ozerfly:runTask", async (_e, task) => {
 });
 
 app.whenReady().then(() => {
+  // The Whisper model is downloaded once and cached in the user data dir, so
+  // voice control keeps working offline afterwards.
+  configureWhisper({
+    cacheDir: process.env.OZERFLY_MODEL_DIR || path.join(app.getPath("userData"), "whisper-models"),
+  });
+  // The microphone is only used while the user holds the mic button or the
+  // voice hotkey; allow the media request from our own window.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(permission === "media" || permission === "audioCapture");
+  });
+  session.defaultSession.setPermissionCheckHandler(() => true);
   createWindow();
+  globalShortcut.register(VOICE_ACCELERATOR, () => send("ozerfly:voice-toggle"));
   if (SMOKE) {
     setTimeout(async () => {
       const ok = win && !win.isDestroyed() && win.webContents;

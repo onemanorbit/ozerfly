@@ -28,10 +28,19 @@ Then: pick a provider, paste your API key (it is encrypted with your OS keychain
 
 ## How it works
 
-1. You type a task (voice input is planned).
+1. You type a task — or hold the mic button (or press `Ctrl+Alt+V`) and say it; voice is transcribed **locally** with Whisper, so the audio never leaves your machine.
 2. Ozerfly hides its own window, takes a screenshot, sends it to **your** model, and the model proposes exactly one action.
 3. Before acting, Ozerfly asks for your approval by default (every click, key press and typing), then executes the action (click, type, key, scroll), takes a new screenshot so the model can verify the result, and repeats.
 4. Hard caps stop runaway agents: max 25 steps and a screenshot-data budget per task. One global hotkey stops everything instantly: `Ctrl+Alt+S` (Linux/Windows) or `Cmd+Alt+S` (macOS).
+
+## Voice control (local, private)
+
+- **Push-to-talk.** Press the mic button or `Ctrl+Alt+V`, say your task, release. The transcript lands in the task box and runs immediately — or waits for your review if you switch on "Review the transcript first".
+- **Local Whisper.** Speech is transcribed on your own machine with Whisper (tiny English by default, base selectable). The model (~75 MB) is downloaded once from Hugging Face and cached on disk, so voice keeps working offline. No audio is ever sent anywhere.
+- **Spoken replies.** Short status lines ("Listening", "Running", "Approval needed") are read out with the system speech engine; switch them off in the settings.
+- **Voice approvals.** While an approval prompt is open, say "yes" or "approve" to accept and "no", "decline" or "stop" to reject. Voice is never treated as an approval at any other time.
+- **Screenshots are smaller.** They are downscaled to JPEG (longest side 1280 px) before they reach the model, and each step logs how long it took.
+
 
 ## Safety model
 
@@ -65,11 +74,11 @@ Ozerfly is and stays free and open source (Apache-2.0). A paid **Pro** tier is *
 
 **[Join the Pro waitlist](https://tally.so/r/jeMoq9)** — the form (hosted by Tally) asks only for your email address. We use it only to tell you when Pro becomes available: no marketing mail, no sharing, and you can ask for your address to be deleted at any time.
 
-## Known limits (v0.1.2)
+## Known limits (v0.2.0)
 
 - Wayland is not supported yet (basic support is planned after X11 is solid).
 - Windows and macOS builds are experimental: CI-tested, not yet verified on real machines. macOS builds are Intel only for now.
-- No voice input yet; no signed installers; no auto-updates.
+- Voice input works in English only so far, and the Whisper model has to be downloaded (~75 MB) before the first use. No signed installers; no auto-updates.
 - The risk heuristics used when per-action approval is turned off are conservative, not a guarantee. Watch the action log.
 
 ## Development
@@ -83,6 +92,7 @@ npm run test:real          # real screenshot + real mouse/keyboard test (needs a
 ```
 
 - Unit tests never call a real model and use a scripted fake model/fake driver, so they need no secrets or display. The real-driver test (`tests/real/harness.js`) uses the actual screenshot and input driver; CI runs it on a virtual X11 display (at scale 1 and HiDPI scale 2) and on Windows (see [TESTING.md](TESTING.md)).
+- The voice test (`tests/voice.whisper.test.js`) transcribes a spoken WAV file with the real Whisper model; CI renders the audio with espeak-ng and runs it on Linux.
 - The end-to-end test (`tests/e2e/e2e.js` + `tests/e2e/run-ci.sh`) runs the **packaged app** on a virtual display with a real OS keychain (dbus + gnome-keyring), a window manager and a local mock model server: it saves a key through the UI, runs a task, clicks Approve, and asserts the text and Enter key arrive in another window. It runs in CI only (it must never run on a real display).
 - Architecture notes and the reasoning behind choices: [DECISIONS.md](DECISIONS.md). User-reported gaps in comparable projects: [GAPS.md](GAPS.md).
 - Security policy and private vulnerability reporting: [SECURITY.md](SECURITY.md).

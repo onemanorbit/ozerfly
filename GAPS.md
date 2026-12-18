@@ -28,4 +28,4 @@ Gaps 2 and 3 are partially addressed by the v0.1 architecture and become headlin
 
 ## Licences of the researched projects
 
-opendive: MIT. openSkydive: Apache-2.0 (with a known missing-notices compliance issue in its installers). Both are AGPL-compatible; **no code was copied from either project** — Ozerfly is written from scratch.
+opendive: MIT. openSkydive: Apache-2.0 (with a known missing-notices compliance issue in its installers). Both use permissive licences compatible with Apache-2.0; **no code was copied from either project** — Ozerfly is written from scratch.

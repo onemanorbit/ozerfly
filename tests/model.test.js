@@ -24,7 +24,7 @@ describe("buildVisionMessages", () => {
     expect(messages[1].role).toBe("user");
     expect(messages[1].content[0].text).toContain("open settings");
     expect(messages[1].content[1].type).toBe("image_url");
-    expect(messages[1].content[1].image_url.url).toBe("data:image/png;base64,QUJD");
+    expect(messages[1].content[1].image_url.url).toBe("data:image/jpeg;base64,QUJD");
   });
 
   it("includes prior actions so the model can verify its own steps", () => {

@@ -28,7 +28,7 @@ export function buildVisionMessages({ systemPrompt, task, imageBase64, history }
   if (imageBase64) {
     content.push({
       type: "image_url",
-      image_url: { url: `data:image/png;base64,${imageBase64}` },
+      image_url: { url: `data:image/jpeg;base64,${imageBase64}` },
     });
   }
   if (history && history.length) {

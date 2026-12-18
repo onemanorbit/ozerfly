@@ -8,6 +8,14 @@ files:
   - src/**
   - package.json
 asar: true
+# onnxruntime-node (Whisper) and sharp/libvips load native libraries at
+# runtime; they cannot be read from inside the asar archive. The ESM entry
+# point of transformers.js is unpacked as well, so the loader can read it.
+asarUnpack:
+  - "**/node_modules/onnxruntime-node/**"
+  - "**/node_modules/@xenova/transformers/**"
+  - "**/node_modules/@img/**"
+  - "**/node_modules/sharp/**"
 linux:
   target:
     - AppImage
@@ -24,3 +32,5 @@ mac:
     - zip
   category: public.app-category.developer-tools
   identity: null
+  extendInfo:
+    NSMicrophoneUsageDescription: "Ozerfly only uses the microphone while you hold the mic button or the voice hotkey, to turn your speech into a task."
