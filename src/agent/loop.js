@@ -21,7 +21,7 @@ export async function runTask({
   caps = DEFAULT_CAPS,
   shouldStop = () => false,
   approval = null,
-  confirmAll = true,
+  confirmAll = false,
   signal = null,
   fetchImpl,
 }) {

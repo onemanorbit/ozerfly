@@ -82,7 +82,7 @@ describe("action loop", () => {
     expect(result.reason).toBe("image budget");
   });
 
-  it("asks approval for every click, key press and typing by default", async () => {
+  it("asks no approval for ordinary actions by default (confirmAll off)", async () => {
     const driver = createFakeDriver();
     const model = createFakeModel(SCRIPT_SUCCESS, { normalize: norm });
     const requested = [];
@@ -91,6 +91,25 @@ describe("action loop", () => {
       driver,
       task: "type hello world in the editor",
       logger: nullLogger,
+      approval: async (action) => {
+        requested.push(action.type);
+        return true;
+      },
+    });
+    expect(result.status).toBe("done");
+    expect(requested).toEqual([]);
+  });
+
+  it("asks approval for every click, key press and typing when the setting is on", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(SCRIPT_SUCCESS, { normalize: norm });
+    const requested = [];
+    const result = await runTask({
+      model,
+      driver,
+      task: "type hello world in the editor",
+      logger: nullLogger,
+      confirmAll: true,
       approval: async (action, reason) => {
         requested.push(action.type);
         return true;
@@ -98,6 +117,52 @@ describe("action loop", () => {
     });
     expect(result.status).toBe("done");
     expect(requested).toEqual(["click", "type", "key"]);
+  });
+
+  it("pauses for a sensitive click or key even when confirmAll is off", async () => {
+    const sensitiveScript = [
+      { note: "send the email", action: "click", x: 100, y: 100 },
+      { note: "compose", action: "key", key: "enter", sensitive: true, reason: "submits the form" },
+      { note: "done", action: "done", note: "sent" },
+    ];
+    const driver = createFakeDriver();
+    const model = createFakeModel(sensitiveScript, { normalize: norm });
+    const requested = [];
+    const result = await runTask({
+      model,
+      driver,
+      task: "send the email",
+      logger: nullLogger,
+      approval: async (action, reason) => {
+        requested.push({ type: action.type, reason });
+        return true;
+      },
+    });
+    expect(result.status).toBe("done");
+    expect(requested.map((r) => r.type)).toEqual(["click", "key"]);
+    expect(requested[0].reason).toContain("send the email");
+    expect(requested[1].reason).toContain("submits the form");
+  });
+
+  it("blocks a sensitive action declined by the user", async () => {
+    const driver = createFakeDriver();
+    const model = createFakeModel(
+      [
+        { note: "pay now", action: "click", x: 10, y: 10 },
+        { note: "done", action: "done" },
+      ],
+      { normalize: norm },
+    );
+    const result = await runTask({
+      model,
+      driver,
+      task: "pay the bill",
+      logger: nullLogger,
+      confirmAll: false,
+      approval: async () => false,
+    });
+    expect(result.status).toBe("blocked");
+    expect(driver.calls.some((c) => c.kind === "execute")).toBe(false);
   });
 
   it("does not ask per-action when confirmAll is off, but still asks for risky typing", async () => {
@@ -140,6 +205,7 @@ describe("action loop", () => {
       driver,
       task: "type hello world in the editor",
       logger: nullLogger,
+      confirmAll: true,
       approval: async () => false,
     });
     expect(result.status).toBe("blocked");
@@ -215,6 +281,7 @@ describe("action loop", () => {
       task: "t",
       logger: nullLogger,
       signal: controller.signal,
+      confirmAll: true,
       approval: async () => {
         controller.abort(); // Stop pressed while the approval dialog was open
         return true;

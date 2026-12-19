@@ -1,12 +1,15 @@
 import { describe, it, expect } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   DEFAULT_WHISPER_MODEL,
   WHISPER_MODELS,
-  matchVoiceApproval,
-  parseVoiceCommand,
   resampleTo16k,
   wavToInt16,
 } from "../src/agent/voice.js";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 function makeWav({ sampleRate = 16000, samples = 100 } = {}) {
   const dataBytes = samples * 2;
@@ -78,53 +81,36 @@ describe("resampleTo16k", () => {
   });
 });
 
-describe("parseVoiceCommand", () => {
-  it("reads approve words", () => {
-    expect(parseVoiceCommand("yes").type).toBe("approve");
-    expect(parseVoiceCommand("approve it").type).toBe("approve");
-    expect(parseVoiceCommand("Okay").type).toBe("approve");
+describe("no voice approvals anywhere", () => {
+  it("voice.js no longer exports approval matching or voice commands", async () => {
+    const mod = await import("../src/agent/voice.js");
+    expect(mod.matchVoiceApproval).toBeUndefined();
+    expect(mod.parseVoiceCommand).toBeUndefined();
   });
 
-  it("reads decline words", () => {
-    expect(parseVoiceCommand("no").type).toBe("decline");
-    expect(parseVoiceCommand("stop").type).toBe("decline");
-    expect(parseVoiceCommand("Cancel that").type).toBe("decline");
+  it("no source file listens for spoken yes/no approvals", () => {
+    const files = [
+      "src/agent/voice.js",
+      "src/main.js",
+      "src/preload.cjs",
+      "src/renderer/renderer.js",
+      "src/renderer/index.html",
+    ];
+    for (const file of files) {
+      const text = fs.readFileSync(path.join(ROOT, file), "utf8");
+      expect(text, file).not.toMatch(/matchVoiceApproval|parseVoiceCommand|listening for yes\/no|Voice approval/i);
+    }
   });
 
-  it("reads a typing command", () => {
-    expect(parseVoiceCommand("type hello world")).toEqual({ type: "type", text: "hello world", raw: "type hello world" });
-  });
-
-  it("reads a key command", () => {
-    expect(parseVoiceCommand("press enter")).toEqual({ type: "key", key: "enter", raw: "press enter" });
-    expect(parseVoiceCommand("enter").type).toBe("key");
-  });
-
-  it("falls back to unknown", () => {
-    expect(parseVoiceCommand("open the browser").type).toBe("unknown");
-    expect(parseVoiceCommand("").type).toBe("unknown");
-  });
-});
-
-describe("matchVoiceApproval", () => {
-  it("matches approval words", () => {
-    expect(matchVoiceApproval("yes")).toBe("approve");
-    expect(matchVoiceApproval("Yes, please")).toBe("approve");
-    expect(matchVoiceApproval("approve")).toBe("approve");
-    expect(matchVoiceApproval("do it")).toBe("approve");
-  });
-
-  it("matches decline words", () => {
-    expect(matchVoiceApproval("no")).toBe("decline");
-    expect(matchVoiceApproval("decline")).toBe("decline");
-    expect(matchVoiceApproval("stop")).toBe("decline");
-    expect(matchVoiceApproval("do not")).toBe("decline");
-  });
-
-  it("ignores everything else", () => {
-    expect(matchVoiceApproval("open the browser")).toBeNull();
-    expect(matchVoiceApproval("")).toBeNull();
-    expect(matchVoiceApproval("yesman")).toBeNull();
+  it("the transcribe handler returns text only, no approval decision", () => {
+    const main = fs.readFileSync(path.join(ROOT, "src/main.js"), "utf8");
+    const start = main.indexOf('ipcMain.handle("ozerfly:transcribe"');
+    const end = main.indexOf('ipcMain.handle("ozerfly:stopTask"');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const block = main.slice(start, end);
+    expect(block).toContain("return { ok: true, text }");
+    expect(block).not.toMatch(/approval/i);
   });
 });
 

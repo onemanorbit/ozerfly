@@ -5,7 +5,9 @@
 //   2. safeStorage works against a REAL OS keychain (dbus + gnome-keyring):
 //      an API key is saved through the UI and lands encrypted on disk.
 //   3. A task runs against a local mock OpenAI-compatible model server.
-//   4. Every action asks for approval; the test clicks Approve.
+//   4. Ordinary actions run without asking (per-action prompts are off by
+//      default); a sensitive action (the model marks Enter as submitting a
+//      form) pauses for a click, and the test clicks Approve.
 //   5. The typed text and the Enter key really arrive in ANOTHER window
 //      (the target window below), via real mouse/keyboard injection.
 //
@@ -205,12 +207,18 @@ app.whenReady().then(async () => {
   const clickY = Math.round(bounds.y + bounds.height / 2);
   console.log("target window", JSON.stringify(bounds), "click at", clickX, clickY);
 
-  // 2. Mock model server: click -> type -> Enter -> done.
+  // 2. Mock model server: click -> type -> sensitive Enter -> done.
   const { port, requests } = await startMockServer((i) => {
     switch (i) {
       case 0: return JSON.stringify({ note: "focus the text field", action: "click", x: clickX, y: clickY });
       case 1: return JSON.stringify({ note: "type the text", action: "type", text: "hello" });
-      case 2: return JSON.stringify({ note: "press enter", action: "key", key: "enter" });
+      case 2: return JSON.stringify({
+        note: "submit the form",
+        action: "key",
+        key: "enter",
+        sensitive: true,
+        reason: "submits the form",
+      });
       default: return JSON.stringify({ note: "typed hello and pressed enter", action: "done" });
     }
   });
@@ -336,7 +344,7 @@ app.whenReady().then(async () => {
       assert(r.auth === `Bearer ${TEST_KEY}`, `model request used wrong auth: ${r.auth}`);
       assert(/chat\/completions$/.test(r.url || ""), `unexpected model URL: ${r.url}`);
     }
-    assert(approvals === 3, `expected 3 approvals (click, type, key), got ${approvals}`);
+    assert(approvals === 1, `expected 1 approval (only the sensitive Enter), got ${approvals}`);
 
     const taValue = await targetWin.webContents.executeJavaScript("document.getElementById('ta').value");
     const keys = await targetWin.webContents.executeJavaScript("window.__keys || []");

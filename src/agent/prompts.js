@@ -4,7 +4,9 @@
 export const SYSTEM_PROMPT = `You are Ozerfly, a desktop automation agent. You see one screenshot of the user's desktop at a time, plus the user's task. You decide exactly ONE next action.
 
 Respond with ONE JSON object and nothing else:
-{"note": "<max 200 chars, why this action>", "action": "<one of the actions below>", ...}
+{"note": "<max 200 chars, why this action>", "action": "<one of the actions below>", "sensitive": <true|false>, "reason": "<if sensitive: why — e.g. sends a message, deletes, pays, submits a form, installs, runs a command>"}
+
+Set "sensitive": true whenever this one action sends a message or email, deletes or removes something, buys or pays, submits a form, installs software, or runs a command. Sensitive actions always wait for the user to click Approve; voice never approves anything.
 
 Actions:
 - {"action":"click","x":<int>,"y":<int>}          screen pixel coordinates
@@ -54,6 +56,11 @@ export const RISKY_TEXT_PATTERNS = [
   /\bi\s+agree\s+to\s+the\s+terms\b/i,
 ];
 
+// Click notes that mention a sensitive outcome always pause for a click, even
+// when the model forgot to set "sensitive": true.
+export const SENSITIVE_CLICK_NOTE =
+  /\b(send|delete|remove|buy|pay|checkout|submit|install|confirm)/i;
+
 export function extractJson(raw) {
   if (raw == null) return null;
   if (typeof raw === "object") return raw;
@@ -90,6 +97,11 @@ export function normalizeAction(raw, screenSize) {
   const type = String(obj.action || "").toLowerCase();
   if (!ACTION_TYPES.has(type)) return safeFail(`unknown action type "${type}"`);
   const note = trimStr(obj.note, 200);
+  const sensitive = obj.sensitive === true;
+  const sensitiveReason = sensitive
+    ? trimStr(obj.reason, 200) || note || "the model marked this action as sensitive"
+    : "";
+  const sensitiveFields = sensitive ? { sensitive: true, sensitiveReason } : {};
   const w = screenSize ? screenSize.width : 1;
   const h = screenSize ? screenSize.height : 1;
   switch (type) {
@@ -104,17 +116,18 @@ export function normalizeAction(raw, screenSize) {
         x: clampInt(obj.x, 0, Math.max(0, w - 1), 0),
         y: clampInt(obj.y, 0, Math.max(0, h - 1), 0),
         note,
+        ...sensitiveFields,
       };
     }
     case "type": {
       const text = trimStr(obj.text, 5000);
       if (!text) return safeFail("type without text");
-      return { type, text, note };
+      return { type, text, note, ...sensitiveFields };
     }
     case "key": {
       const key = trimStr(obj.key, 40);
       if (!key || !KEY_PATTERN.test(key)) return safeFail(`unsupported key combo "${key}"`);
-      return { type, key, note };
+      return { type, key, note, ...sensitiveFields };
     }
     case "scroll": {
       const dir = obj.direction === "up" ? "up" : "down";
@@ -132,11 +145,16 @@ export function normalizeAction(raw, screenSize) {
   }
 }
 
-// Decide whether an action needs the user's approval. By default every click,
-// key press and typing asks first; when per-action confirmation is turned off,
-// risky typing still asks.
-export function assessRisk(action, { confirmAll = true } = {}) {
+// Decide whether an action needs the user's approval. Sensitive actions
+// (marked by the model, risky typing, or a click note that mentions sending,
+// deleting, paying and so on) always ask, and only a click can approve. When
+// the per-action setting is on, every click, key press and typing asks too.
+export function assessRisk(action, { confirmAll = false } = {}) {
   if (!action) return { needsApproval: false, reason: "" };
+  if (action.sensitive === true) {
+    const why = action.sensitiveReason ? ` (${action.sensitiveReason})` : "";
+    return { needsApproval: true, reason: `the model marked this action as sensitive${why}` };
+  }
   if (action.type === "type") {
     for (const pattern of RISKY_TEXT_PATTERNS) {
       if (pattern.test(action.text)) {
@@ -146,6 +164,15 @@ export function assessRisk(action, { confirmAll = true } = {}) {
         };
       }
     }
+  }
+  if (
+    (action.type === "click" || action.type === "double_click" || action.type === "right_click") &&
+    SENSITIVE_CLICK_NOTE.test(action.note || "")
+  ) {
+    return {
+      needsApproval: true,
+      reason: `the click note suggests a sensitive action: "${action.note}"`,
+    };
   }
   if (!confirmAll) return { needsApproval: false, reason: "" };
   if (action.type === "click" || action.type === "double_click" || action.type === "right_click") {
