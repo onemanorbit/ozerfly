@@ -4,10 +4,10 @@
 
 export const PROVIDER_PRESETS = {
   openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", hint: "e.g. gpt-4o-mini" },
-  openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", hint: "e.g. openai/gpt-4o-mini" },
-  groq: { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", hint: "e.g. llama-3.2-90b-vision-preview" },
-  nvidia: { label: "NVIDIA NIM", baseUrl: "https://integrate.api.nvidia.com/v1", hint: "e.g. meta/llama-3.2-90b-vision-instruct" },
-  custom: { label: "Custom OpenAI-compatible", baseUrl: "", hint: "base URL + model name" },
+  openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", hint: "e.g. openai/gpt-4o-mini or google/gemini-3.5-flash" },
+  groq: { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", hint: "e.g. qwen/qwen3.8-27b" },
+  nvidia: { label: "NVIDIA NIM", baseUrl: "https://integrate.api.nvidia.com/v1", hint: "e.g. nvidia/nemotron-3.5-super-vl-120b-a12b" },
+  custom: { label: "Custom OpenAI-compatible", baseUrl: "", hint: "e.g. openai/gpt-4o-mini" },
 };
 
 export function joinUrl(base, path) {
@@ -58,10 +58,43 @@ function looksLikeVisionRejection(status, body) {
 }
 
 export const MODEL_TIMEOUT_MS = 60_000;
+export const MODEL_MAX_RETRIES = 2;
+export const MODEL_RETRY_BASE_MS = 500;
+
+export function shouldRetryStatus(status) {
+  return status === 503 || (status >= 500 && status <= 599);
+}
+
+// Plain-language message for provider failures. 410 means the model id was
+// retired; transient 5xx/503 are retried before this is shown.
+export function providerErrorMessage(status, bodyText = "") {
+  if (status === 410) {
+    return "This model was retired by the provider; pick another model.";
+  }
+  if (status === 503 || (status >= 500 && status <= 599)) {
+    return `Your AI provider is temporarily unavailable (${status}). Try again in a few minutes or switch provider.`;
+  }
+  return `model API error ${status}: ${String(bodyText || "").slice(0, 300)}`;
+}
+
+function abortableDelay(ms, signal) {
+  if (!(ms > 0)) return Promise.resolve();
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
+  });
+}
 
 // One call to an OpenAI-compatible /chat/completions endpoint.
-// `timeoutMs` bounds the whole request; `signal` lets the caller cancel it
-// (e.g. when the user presses Stop).
+// `timeoutMs` bounds each attempt; `signal` lets the caller cancel it
+// (e.g. when the user presses Stop). HTTP 503 and other 5xx replies are
+// retried up to `maxRetries` times with short exponential backoff.
 export async function callModel({
   baseUrl,
   apiKey,
@@ -70,51 +103,91 @@ export async function callModel({
   fetchImpl = fetch,
   timeoutMs = MODEL_TIMEOUT_MS,
   signal = null,
+  maxRetries = MODEL_MAX_RETRIES,
+  retryBaseMs = MODEL_RETRY_BASE_MS,
+  sleep = abortableDelay,
 }) {
   if (!baseUrl) throw new ModelError("no base URL configured");
   if (!apiKey) throw new ModelError("no API key configured");
   if (!model) throw new ModelError("no model configured");
   if (signal?.aborted) throw new ModelError("model request cancelled before it started");
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const onExternalAbort = () => controller.abort();
-  if (signal) signal.addEventListener("abort", onExternalAbort, { once: true });
-  let res;
-  try {
-    res = await fetchImpl(joinUrl(baseUrl, "chat/completions"), {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages,
-        max_tokens: 500,
-        temperature: 0,
-      }),
-      signal: controller.signal,
-    });
+  const url = joinUrl(baseUrl, "chat/completions");
+
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const onExternalAbort = () => controller.abort();
+    if (signal) signal.addEventListener("abort", onExternalAbort, { once: true });
+    let pendingRetry = false;
+    try {
+      let res;
+      let bodyText;
+      try {
+        res = await fetchImpl(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            messages,
+            max_tokens: 500,
+            temperature: 0,
+          }),
+          signal: controller.signal,
+        });
+        bodyText = await res.text();
+      } catch (err) {
+        if (controller.signal.aborted && !signal?.aborted) {
+          throw new ModelError(`model request timed out after ${Math.round(timeoutMs / 1000)}s`);
+        }
+        if (signal?.aborted) {
+          throw new ModelError("model request cancelled");
+        }
+        if (err instanceof ModelError) throw err;
+        throw new ModelError(`network error calling model: ${err.message}`);
+      }
+      if (!res.ok) {
+        if (shouldRetryStatus(res.status) && attempt < maxRetries) {
+          pendingRetry = true;
+        } else {
+          throw new ModelError(providerErrorMessage(res.status, bodyText), {
+            status: res.status,
+            visionUnsupported: looksLikeVisionRejection(res.status, bodyText),
+          });
+        }
+      } else {
+        return parseModelContent(bodyText);
+      }
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onExternalAbort);
+    }
+    if (pendingRetry) {
+      await sleep(retryBaseMs * 2 ** attempt, signal);
+      if (signal?.aborted) throw new ModelError("model request cancelled");
+    }
+  }
+}
+
+// POST helper that retries 503/5xx a couple of times (used by Test key).
+export async function fetchWithRetry({
+  url,
+  init = {},
+  fetchImpl = fetch,
+  maxRetries = MODEL_MAX_RETRIES,
+  retryBaseMs = MODEL_RETRY_BASE_MS,
+  sleep = abortableDelay,
+}) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetchImpl(url, init);
     const bodyText = await res.text();
-    if (!res.ok) {
-      throw new ModelError(
-        `model API error ${res.status}: ${bodyText.slice(0, 300)}`,
-        { status: res.status, visionUnsupported: looksLikeVisionRejection(res.status, bodyText) },
-      );
+    if (shouldRetryStatus(res.status) && attempt < maxRetries) {
+      await sleep(retryBaseMs * 2 ** attempt);
+      continue;
     }
-    return parseModelContent(bodyText);
-  } catch (err) {
-    if (controller.signal.aborted && !signal?.aborted) {
-      throw new ModelError(`model request timed out after ${Math.round(timeoutMs / 1000)}s`);
-    }
-    if (signal?.aborted) {
-      throw new ModelError("model request cancelled");
-    }
-    if (err instanceof ModelError) throw err;
-    throw new ModelError(`network error calling model: ${err.message}`);
-  } finally {
-    clearTimeout(timer);
-    if (signal) signal.removeEventListener("abort", onExternalAbort);
+    return { status: res.status, bodyText };
   }
 }
 
@@ -155,5 +228,8 @@ export function classifyTestKeyResponse({ status, bodyText = "" }) {
   }
   if (status === 401 || status === 403) return { ok: true, result: "rejected" };
   if (looksLikeVisionRejection(status, body)) return { ok: true, result: "vision-unsupported" };
+  if (status === 410 || shouldRetryStatus(status)) {
+    return { ok: true, result: "error", message: providerErrorMessage(status, body) };
+  }
   return { ok: true, result: "error", message: `API error ${status}: ${body.slice(0, 200)}` };
 }

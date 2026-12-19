@@ -30,7 +30,7 @@
     </div>
     <div class="row">
       <label for="model">Model</label>
-      <input id="model" type="text" placeholder="vision-capable model name" autocomplete="off" />
+      <input id="model" type="text" placeholder="e.g. nvidia/nemotron-3.5-super-vl-120b-a12b" autocomplete="off" />
     </div>
     <div class="row">
       <label for="apikey">API key</label>
@@ -51,9 +51,12 @@
       <select id="fr-preset">
         <option value="">Pick a model…</option>
         <option value="nvidia|nvidia/nemotron-3.5-super-vl-120b-a12b">NVIDIA — nvidia/nemotron-3.5-super-vl-120b-a12b</option>
+        <option value="nvidia|nvidia/nemotron-3-nano-omni-30b-a3b-reasoning">NVIDIA — nvidia/nemotron-3-nano-omni-30b-a3b-reasoning</option>
         <option value="openai|gpt-4o-mini">OpenAI — gpt-4o-mini</option>
-        <option value="groq|llama-3.2-90b-vision-preview">Groq — llama-3.2-90b-vision-preview</option>
         <option value="openrouter|openai/gpt-4o-mini">OpenRouter — openai/gpt-4o-mini</option>
+        <option value="openrouter|google/gemini-3.5-flash">OpenRouter — google/gemini-3.5-flash</option>
+        <option value="openrouter|anthropic/claude-haiku-4.5">OpenRouter — anthropic/claude-haiku-4.5</option>
+        <option value="groq|qwen/qwen3.8-27b">Groq — qwen/qwen3.8-27b</option>
       </select>
     </div>
     <div class="row buttons">

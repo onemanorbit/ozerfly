@@ -1,5 +1,7 @@
 # Open-source Skydive alternative. Choose your own model.
 
+**English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Español](README.es.md)
+
 ![How Ozerfly works (illustration)](docs/ozerfly-how-it-works.gif)
 
 Ozerfly is a desktop agent: you type a task, it looks at your screen, clicks and types for you, acts without asking and pauses for sensitive actions like sending, deleting or paying. It runs on Linux (X11), Windows and macOS, and works with any OpenAI-compatible model — OpenAI, OpenRouter, Groq, NVIDIA NIM or your own endpoint. No ChatGPT subscription needed.
@@ -30,7 +32,7 @@ Then: pick a provider, paste your API key (it is encrypted with your OS keychain
 
 1. You type a task — or press the mic button (or `Ctrl+Alt+V`) and say it; recording stops by itself after about 1.5 seconds of silence, and the speech is transcribed **locally** with Whisper, so the audio never leaves your machine.
 2. Ozerfly hides its own window, takes a screenshot, sends it to **your** model, and the model proposes exactly one action.
-3. Ozerfly acts without asking, pausing for your click approval when an action is sensitive — typing that looks dangerous, or a click or key the model marks as sending a message, deleting, buying/paying, submitting a form, installing or running a command. A setting turns on approval for every click, key press and typing. Then it executes the action (click, type, key, scroll), takes a new screenshot so the model can verify the result, and repeats.
+3. Ozerfly acts without asking, pausing for your click approval when an action is sensitive — typing that looks dangerous, or a click or key the model marks as sending a message, deleting, buying/paying, submitting a form, installing or running a command. A setting turns on approval for every click, key press and typing. Then it executes the action (click, type, key, scroll), takes a new screenshot so the model can verify the result, and repeats. If the provider is temporarily unavailable (503/5xx), Ozerfly retries twice with a short backoff before telling you in plain words; a retired model (410) asks you to pick another model.
 4. Hard caps stop runaway agents: max 25 steps and a screenshot-data budget per task. One global hotkey stops everything instantly at any time: `Ctrl+Alt+S` (Linux/Windows) or `Cmd+Alt+S` (macOS); “Press Ctrl+Alt+S to stop” is shown while a task runs.
 
 ## Voice control (local, private)
@@ -44,7 +46,7 @@ Then: pick a provider, paste your API key (it is encrypted with your OS keychain
 
 ## Safety model
 
-- **Approval gates.** Ozerfly acts without asking; it pauses for a click on **sensitive actions** like sending, deleting or paying: typing that looks dangerous (`sudo`, `rm -rf`, payment confirmations, "delete all", "I agree to the terms"…), any click or key the model marks as sending a message, deleting, buying/paying, submitting a form, installing or running a command, and clicks whose note mentions send, delete, remove, buy, pay, checkout, submit, install or confirm. Declining stops the task. A setting turns on approval for **every** click, key press and typing. Voice can never approve.
+- **Approval gates.** Ozerfly acts without asking; it pauses for a click on **sensitive actions** like sending, deleting or paying: typing that looks dangerous (`sudo`, `rm -rf`, payment confirmations, "delete all", "I agree to the terms"…), any click or key the model marks as sending a message, deleting, buying/paying, submitting a form, installing or running a command, and clicks or key presses whose note mentions send, delete, remove, buy, pay, checkout, submit, install or confirm (so Enter to send pauses for a click). Declining stops the task. A setting turns on approval for **every** click, key press and typing. Voice can never approve.
 - **Its own window stays out of the way.** Ozerfly hides itself while it captures the screen and acts, so input does not land on Ozerfly, and shows itself again to ask for approval or when the task ends.
 - **On-screen text is data, never instructions.** Prompt injection in a web page or document is ignored by design; the only instruction is the task you typed.
 - **Your keys and screenshots stay with you.** The API key is stored encrypted via your OS keychain. Screenshots go only to the model endpoint you configured. No telemetry.
@@ -64,7 +66,16 @@ Use a **vision-capable** model; Ozerfly tells you if your model rejects images. 
 
 ## Comparison with OpenAI Skydive (December 2026)
 
-Per [OpenAI's announcement](https://openai.com/index/meet-skydive/) and [help centre](https://help.openai.com/articles/20001745): Skydive is available only in the ChatGPT desktop app for macOS (macOS 26+); Windows is announced but not yet available; there is no Linux version. It requires ChatGPT Pro (not available to Pro subscribers in the EEA, UK and Switzerland yet) or a Business Premium seat. Availability may change — check OpenAI's pages.
+| | Ozerfly | OpenAI Skydive |
+| --- | --- | --- |
+| Price | Free and open source; you pay only your chosen model provider. An optional Pro tier is planned at $29/month for hosted extras — the desktop app stays free. | Included with ChatGPT Pro 100/200/500 ($100/$200/$500 per month) or a ChatGPT Business Premium seat; shares your plan's usage allowance, with extra usage in credits. Not available to Pro subscribers in the EEA, UK and Switzerland yet. |
+| Platforms | Linux (X11), Windows and macOS (Windows and macOS builds are experimental; Intel Mac build only so far). | ChatGPT desktop app on macOS 26+ and Windows (Windows available since December 18, 2026); no Linux version. |
+| Open source | Yes — Apache-2.0. | No — a feature of the proprietary ChatGPT desktop app. |
+| Local voice | Yes — Whisper transcribes speech on your machine; the audio never leaves the computer. | No — your voice is streamed to the model as live audio. |
+| Bring your own model | Yes — any OpenAI-compatible vision model or endpoint (OpenAI, OpenRouter, Groq, NVIDIA NIM, custom). | No — runs on OpenAI's GPT-6 family models. |
+| What the model sees | Screenshots, one step at a time, downscaled to JPEG. | A live video stream of the entire desktop, continuously. |
+
+Sources: [OpenAI's Skydive announcement](https://openai.com/index/meet-skydive/) (December 14, 2026; updated December 18, 2026 for Windows), [Using Skydive on Mac and Windows](https://help.openai.com/articles/20001745), and [About ChatGPT Pro tiers](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers). Skydive availability and pricing belong to OpenAI and may change — check OpenAI's pages. Ozerfly details come from this repository; Pro is planned.
 
 Ozerfly: Linux, Windows and macOS; your choice of model and region; no subscription. Apache-2.0, an action log you can read, acts without asking and pauses for sensitive actions like sending, deleting or paying, and hard caps that stop runaway agents.
 
@@ -74,12 +85,13 @@ Ozerfly is and stays free and open source (Apache-2.0). A paid **Pro** tier is *
 
 **[Join the Pro waitlist](https://tally.so/r/jeMoq9)** — the form (hosted by Tally) asks only for your email address. We use it only to tell you when Pro becomes available: no marketing mail, no sharing, and you can ask for your address to be deleted at any time.
 
-## Known limits (v0.2.1)
+## Known limits (v0.2.2)
 
 - Wayland is not supported yet (basic support is planned after X11 is solid).
 - Windows and macOS builds are experimental: CI-tested, not yet verified on real machines. macOS builds are Intel only for now.
 - Voice input works in English only so far, and the Whisper model has to be downloaded (~75 MB) before the first use. No signed installers; no auto-updates.
-- The sensitive-action detection (model flag, risky typing patterns and click-note keywords) is conservative, not a guarantee. Watch the action log.
+- The sensitive-action detection (model flag, risky typing patterns and click/key-note keywords) is conservative, not a guarantee. Watch the action log.
+- Changing provider or model reuses the saved API key (leave the key field empty to keep it). Provider errors are retried twice for 5xx/503; a 410 asks you to choose another model.
 
 ## Development
 
@@ -93,7 +105,8 @@ npm run test:real          # real screenshot + real mouse/keyboard test (needs a
 
 - Unit tests never call a real model and use a scripted fake model/fake driver, so they need no secrets or display. The real-driver test (`tests/real/harness.js`) uses the actual screenshot and input driver; CI runs it on a virtual X11 display (at scale 1 and HiDPI scale 2) and on Windows (see [TESTING.md](TESTING.md)).
 - The voice test (`tests/voice.whisper.test.js`) transcribes a spoken WAV file with the real Whisper model; CI renders the audio with espeak-ng and runs it on Linux.
-- The end-to-end test (`tests/e2e/e2e.js` + `tests/e2e/run-ci.sh`) runs the **packaged app** on a virtual display with a real OS keychain (dbus + gnome-keyring), a window manager and a local mock model server: it saves a key through the UI, runs a task, clicks Approve for a sensitive step, and asserts the text and Enter key arrive in another window. It runs in CI only (it must never run on a real display).
+- The end-to-end test (`tests/e2e/e2e.js` + `tests/e2e/run-ci.sh`) runs the **packaged app** on a virtual display with a real OS keychain (dbus + gnome-keyring), a window manager and a local mock model server: it saves a key through the UI, restarts the app to check provider/model restore, changes the model without re-entering the key, runs a task, clicks Approve for a sensitive step, and asserts the text and Enter key arrive in another window. It runs in CI only (it must never run on a real display).
+- The demo GIF workflow (`.github/workflows/demo-gif.yml`) is manual and uses the real NVIDIA model to record the app completing a task on a virtual display.
 - Architecture notes and the reasoning behind choices: [DECISIONS.md](DECISIONS.md). User-reported gaps in comparable projects: [GAPS.md](GAPS.md).
 - Security policy and private vulnerability reporting: [SECURITY.md](SECURITY.md).
 - Licence: [Apache-2.0](LICENSE).

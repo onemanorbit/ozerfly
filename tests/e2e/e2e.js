@@ -4,11 +4,13 @@
 //   1. The packaged app starts on a real X11 display with a window manager.
 //   2. safeStorage works against a REAL OS keychain (dbus + gnome-keyring):
 //      an API key is saved through the UI and lands encrypted on disk.
-//   3. A task runs against a local mock OpenAI-compatible model server.
-//   4. Ordinary actions run without asking (per-action prompts are off by
+//   3. Restarting the packaged app restores provider and model from disk,
+//      and provider/model can be changed without re-entering the saved key.
+//   4. A task runs against a local mock OpenAI-compatible model server.
+//   5. Ordinary actions run without asking (per-action prompts are off by
 //      default); a sensitive action (the model marks Enter as submitting a
 //      form) pauses for a click, and the test clicks Approve.
-//   5. The typed text and the Enter key really arrive in ANOTHER window
+//   6. The typed text and the Enter key really arrive in ANOTHER window
 //      (the target window below), via real mouse/keyboard injection.
 //
 // It must run inside a dbus session with an unlocked keyring and a window
@@ -56,6 +58,54 @@ function fail(message, extra = "") {
 
 function assert(cond, message) {
   if (!cond) throw new Error(message);
+}
+
+function spawnApp() {
+  const args = [];
+  if (EXTRACT) args.push("--appimage-extract-and-run");
+  // Headless runners have no recognised desktop environment, so Electron would
+  // fall back to the insecure "basic_text" store; force the real libsecret
+  // backend (what GNOME/XFCE users get automatically on real desktops).
+  args.push("--password-store=gnome-libsecret");
+  args.push("--no-sandbox", `--remote-debugging-port=${PORT_CDP}`, "--remote-allow-origins=*");
+  console.log("launching", APPIMAGE, args.join(" "));
+  child = spawn(APPIMAGE, args, { stdio: ["ignore", "pipe", "pipe"] });
+  child.stdout.on("data", (d) => { appOut += d; });
+  child.stderr.on("data", (d) => { appOut += d; });
+  child.on("exit", (code, sig) => {
+    if (code !== 0 && code !== null) console.error("packaged app exited early:", code, sig);
+  });
+  return child;
+}
+
+function stopApp() {
+  return new Promise((resolve) => {
+    if (!child || child.exitCode !== null) {
+      child = null;
+      return resolve();
+    }
+    const timer = setTimeout(() => {
+      try { child?.kill("SIGKILL"); } catch { /* ignore */ }
+      resolve();
+    }, 8000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    try { child.kill("SIGTERM"); } catch { clearTimeout(timer); resolve(); }
+  });
+}
+
+async function waitForRenderer(cdp) {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const ready = await cdp.eval(
+      `!!(window.ozerfly && document.getElementById("save-key") && document.getElementById("provider"))`,
+    );
+    if (ready) return;
+    await sleep(300);
+  }
+  throw new Error("packaged app renderer never became ready (window.ozerfly / UI missing)");
 }
 
 // ---------------------------------------------------------------------------
@@ -225,39 +275,17 @@ app.whenReady().then(async () => {
   console.log("mock model server on 127.0.0.1:" + port);
 
   // 3. Launch the packaged app with remote debugging.
-  const args = [];
-  if (EXTRACT) args.push("--appimage-extract-and-run");
-  // Headless runners have no recognised desktop environment, so Electron would
-  // fall back to the insecure "basic_text" store; force the real libsecret
-  // backend (what GNOME/XFCE users get automatically on real desktops).
-  args.push("--password-store=gnome-libsecret");
-  args.push("--no-sandbox", `--remote-debugging-port=${PORT_CDP}`, "--remote-allow-origins=*");
-  console.log("launching", APPIMAGE, args.join(" "));
-  child = spawn(APPIMAGE, args, { stdio: ["ignore", "pipe", "pipe"] });
-  child.stdout.on("data", (d) => { appOut += d; });
-  child.stderr.on("data", (d) => { appOut += d; });
-  child.on("exit", (code, sig) => {
-    if (code !== 0 && code !== null) console.error("packaged app exited early:", code, sig);
-  });
+  spawnApp();
 
   try {
     // 4. Connect to the app renderer over CDP.
     const wsUrl = await waitForCdp();
-    const cdp = await connectCdp(wsUrl);
+    let cdp = await connectCdp(wsUrl);
     console.log("connected to packaged app renderer");
 
     // 5. Save an API key through the UI (custom provider -> mock server).
     //    Wait until the renderer has loaded and the preload API is exposed.
-    const readyDeadline = Date.now() + 60_000;
-    let ready = false;
-    while (Date.now() < readyDeadline) {
-      ready = await cdp.eval(
-        `!!(window.ozerfly && document.getElementById("save-key") && document.getElementById("provider"))`,
-      );
-      if (ready) break;
-      await sleep(300);
-    }
-    assert(ready, "packaged app renderer never became ready (window.ozerfly / UI missing)");
+    await waitForRenderer(cdp);
 
     await cdp.eval(`(async () => {
       const set = (id, v) => {
@@ -304,6 +332,68 @@ app.whenReady().then(async () => {
     assert(!keysRaw.toString("utf8", 0, Math.min(keysRaw.length, 4096)).includes(TEST_KEY), "API key stored in plaintext!");
     assert(keysRaw.length > 0, "keychain file is empty");
     console.log("key is encrypted on disk (" + keysRaw.length + " bytes)");
+
+    // 5b. Restart the app (like an upgrade relaunch): provider and model must
+    //     come back filled in, and changing the model must save without
+    //     re-entering the stored API key.
+    cdp.close();
+    await stopApp();
+    spawnApp();
+    const wsUrl2 = await waitForCdp();
+    const cdp2 = await connectCdp(wsUrl2);
+    await waitForRenderer(cdp2);
+    let restored = null;
+    const restoreDeadline = Date.now() + 20_000;
+    while (Date.now() < restoreDeadline) {
+      restored = await cdp2.eval(`({
+        provider: document.getElementById("provider").value,
+        baseurl: document.getElementById("baseurl").value,
+        model: document.getElementById("model").value,
+        apikey: document.getElementById("apikey").value,
+        state: null,
+      })`);
+      if (restored.provider === "custom" && restored.model === "e2e-model") break;
+      await sleep(300);
+    }
+    assert(restored?.provider === "custom", `provider not restored after restart: ${JSON.stringify(restored)}`);
+    assert(restored?.model === "e2e-model", `model not restored after restart: ${JSON.stringify(restored)}`);
+    assert(restored?.baseurl === `http://127.0.0.1:${port}/v1`, `base URL not restored after restart: ${JSON.stringify(restored)}`);
+    assert(restored?.apikey === "", "API key field should stay empty after restart");
+
+    // Changing the model fires change -> auto-save with the stored key.
+    await cdp2.eval(`(() => {
+      const m = document.getElementById("model");
+      m.value = "e2e-model-2";
+      m.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    let changed = null;
+    const changeDeadline = Date.now() + 15_000;
+    while (Date.now() < changeDeadline) {
+      changed = await cdp2.eval("window.ozerfly.getState()");
+      if (changed?.config?.model === "e2e-model-2") break;
+      await sleep(300);
+    }
+    assert(changed?.config?.model === "e2e-model-2", `model change was not saved: ${JSON.stringify(changed?.config)}`);
+    assert(changed?.hasKey === true, "model change lost the stored key");
+
+    // Explicit Save with an empty API key field also keeps the stored key.
+    await cdp2.eval(`(() => {
+      const m = document.getElementById("model");
+      m.value = "e2e-model";
+      const k = document.getElementById("apikey");
+      k.value = "";
+      document.getElementById("save-key").click();
+    })()`);
+    const backDeadline = Date.now() + 15_000;
+    while (Date.now() < backDeadline) {
+      state = await cdp2.eval("window.ozerfly.getState()");
+      if (state?.config?.model === "e2e-model") break;
+      await sleep(300);
+    }
+    assert(state?.config?.model === "e2e-model", `save without re-entering key failed: ${JSON.stringify(state?.config)}`);
+    assert(state?.hasKey === true, "saving without re-entering key lost the stored key");
+    console.log("restart restored provider/model; changes saved without re-entering the key");
+    cdp = cdp2;
 
     // 6. Run a task.
     await cdp.eval(`(() => {

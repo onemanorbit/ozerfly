@@ -1,10 +1,10 @@
 const el = (id) => document.getElementById(id);
 const PROVIDERS = {
   openai: { baseUrl: "https://api.openai.com/v1", hint: "e.g. gpt-4o-mini" },
-  openrouter: { baseUrl: "https://openrouter.ai/api/v1", hint: "e.g. openai/gpt-4o-mini" },
-  groq: { baseUrl: "https://api.groq.com/openai/v1", hint: "e.g. llama-3.2-90b-vision-preview" },
-  nvidia: { baseUrl: "https://integrate.api.nvidia.com/v1", hint: "e.g. meta/llama-3.2-90b-vision-instruct" },
-  custom: { baseUrl: "", hint: "full base URL ending in /v1" },
+  openrouter: { baseUrl: "https://openrouter.ai/api/v1", hint: "e.g. openai/gpt-4o-mini or google/gemini-3.5-flash" },
+  groq: { baseUrl: "https://api.groq.com/openai/v1", hint: "e.g. qwen/qwen3.8-27b" },
+  nvidia: { baseUrl: "https://integrate.api.nvidia.com/v1", hint: "e.g. nvidia/nemotron-3.5-super-vl-120b-a12b" },
+  custom: { baseUrl: "", hint: "e.g. openai/gpt-4o-mini" },
 };
 
 let state = null;
@@ -310,7 +310,7 @@ async function testKey() {
   const config = currentConfig();
   if (!config.baseUrl) return setFirstRunStatus("A base URL is required.", "bad");
   if (!config.model) return setFirstRunStatus("A model name is required.", "bad");
-  if (!config.apiKey) return setFirstRunStatus("An API key is required to test.", "bad");
+  if (!config.apiKey && !state?.hasKey) return setFirstRunStatus("An API key is required to test.", "bad");
   el("fr-test-key").disabled = true;
   setFirstRunStatus("Testing the key…");
   try {
@@ -339,7 +339,7 @@ async function saveKey() {
   const config = currentConfig();
   if (!config.baseUrl) return log("error", "Base URL is required.");
   if (!config.model) return log("error", "Model name is required.");
-  if (!config.apiKey) return log("error", "API key is required to save.");
+  if (!config.apiKey && !state?.hasKey) return log("error", "API key is required to save.");
   try {
     await window.ozerfly.saveKey(config);
     el("apikey").value = "";
@@ -351,6 +351,21 @@ async function saveKey() {
     }
   } catch (err) {
     log("error", `Could not save key: ${err.message}`);
+  }
+}
+
+// Changing provider or model saves automatically when a key is already
+// stored, without asking for the key again.
+async function autoSaveConfig() {
+  if (!state?.hasKey) return;
+  const config = { ...currentConfig(), apiKey: "" };
+  if (!config.baseUrl || !config.model) return;
+  try {
+    await window.ozerfly.saveKey(config);
+    state = await window.ozerfly.getState();
+    log("success", "Settings saved.");
+  } catch (err) {
+    log("error", `Could not save settings: ${err.message}`);
   }
 }
 
@@ -369,12 +384,15 @@ async function init() {
   el("voice-replies").checked = voiceSettings.voiceReplies;
   el("whisper-model").value = voiceSettings.whisperModel;
   if (state.config) {
-    applyProviderPreset(state.config.provider, state.config.baseUrl);
+    const provider = PROVIDERS[state.config.provider] ? state.config.provider : "custom";
+    el("provider").value = provider;
+    applyProviderPreset(provider, state.config.baseUrl);
     el("model").value = state.config.model || "";
     if (state.config.hasKey) {
       el("key-hint").textContent = "A key is saved in your OS keychain. Type a new one to replace it.";
     }
   } else {
+    el("provider").value = "openai";
     applyProviderPreset("openai");
   }
   showFirstRun(!state.hasKey);
@@ -384,7 +402,11 @@ async function init() {
   log("info", "Ozerfly ready. Type a task and press Enter.");
 }
 
-el("provider").addEventListener("change", () => applyProviderPreset(el("provider").value, ""));
+el("provider").addEventListener("change", async () => {
+  applyProviderPreset(el("provider").value, "");
+  await autoSaveConfig();
+});
+el("model").addEventListener("change", autoSaveConfig);
 
 el("confirm-all").addEventListener("change", async () => {
   const enabled = el("confirm-all").checked;
@@ -420,6 +442,8 @@ el("save-key").addEventListener("click", saveKey);
 
 el("clear-key").addEventListener("click", async () => {
   await window.ozerfly.clearKey();
+  state = await window.ozerfly.getState();
+  el("key-hint").textContent = "Keys are encrypted with your OS keychain and never sent anywhere except your chosen model.";
   log("info", "Saved settings removed.");
   showFirstRun(true);
   setFirstRunStatus("Key removed. Paste a new key above, test it and save it.");

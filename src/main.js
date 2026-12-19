@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 import { runTask } from "./agent/loop.js";
 import { createNutDriver, createFakeDriver } from "./agent/actions.js";
 import { createFakeModel, SCRIPT_SUCCESS } from "./agent/fakeModel.js";
-import { callModel, buildVisionMessages, classifyTestKeyResponse, joinUrl } from "./agent/model.js";
+import { callModel, buildVisionMessages, classifyTestKeyResponse, joinUrl, fetchWithRetry } from "./agent/model.js";
 import { SYSTEM_PROMPT, normalizeAction } from "./agent/prompts.js";
 import { detectSession } from "./agent/session.js";
-import { createKeyStore, createSettingsStore, redactConfig } from "./agent/store.js";
+import { createKeyStore, createSettingsStore, createConfigStore } from "./agent/store.js";
 import { configureWhisper, transcribeAudio, DEFAULT_WHISPER_MODEL } from "./agent/voice.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -33,6 +33,7 @@ const settingsStore = createSettingsStore({
   fs,
   userDataPath: () => app.getPath("userData"),
 });
+const configStore = createConfigStore({ keyStore, settingsStore });
 const fakeDriver = createFakeDriver();
 const fakeModel = createFakeModel(SCRIPT_SUCCESS, { normalize: normalizeAction });
 
@@ -141,7 +142,7 @@ function requestStop() {
 }
 
 async function realModelDecide({ task, imageBase64, history, signal }) {
-  const config = keyStore.load();
+  const config = configStore.load();
   const messages = buildVisionMessages({
     systemPrompt: SYSTEM_PROMPT,
     task,
@@ -160,73 +161,65 @@ async function realModelDecide({ task, imageBase64, history, signal }) {
 
 ipcMain.handle("ozerfly:getState", () => {
   const session = process.platform === "linux" ? detectSession(process.env) : { type: process.platform, supported: true, message: "" };
-  let hasKey = false;
-  try {
-    hasKey = Boolean(keyStore.load()?.apiKey);
-  } catch {
-    hasKey = false;
-  }
+  const config = configStore.publicState();
   return {
     version: app.getVersion(),
     fakeMode: FAKE,
     session,
-    hasKey,
+    hasKey: Boolean(config?.hasKey),
     confirmEveryAction: confirmEveryAction(),
-    config: (() => {
-      try {
-        const c = keyStore.load();
-        return c ? { provider: c.provider, baseUrl: c.baseUrl, model: c.model, hasKey: Boolean(c.apiKey) } : null;
-      } catch {
-        return null;
-      }
-    })(),
+    config,
     stopAccelerator: STOP_ACCELERATOR,
   };
 });
 
 ipcMain.handle("ozerfly:saveKey", (_e, config) => {
-  // Never log the API key.
-  keyStore.save({ provider: config.provider, baseUrl: config.baseUrl, model: config.model, apiKey: config.apiKey });
+  // Never log the API key. An empty apiKey keeps the stored one, so provider
+  // or model can change without re-entering it.
+  configStore.save(config);
   return true;
 });
 
 const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 ipcMain.handle("ozerfly:testKey", async (_e, config) => {
-  if (!config?.baseUrl || !config?.apiKey || !config?.model) {
+  const apiKey = config?.apiKey || configStore.load().apiKey;
+  if (!config?.baseUrl || !apiKey || !config?.model) {
     return { ok: false, result: "error", message: "Provider, base URL, model and API key are required." };
   }
   try {
-    const res = await fetch(joinUrl(config.baseUrl, "chat/completions"), {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${config.apiKey}`,
+    const res = await fetchWithRetry({
+      url: joinUrl(config.baseUrl, "chat/completions"),
+      init: {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: config.model,
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: "Reply with exactly the word: ok" },
+                { type: "image_url", image_url: { url: `data:image/png;base64,${TINY_PNG}` } },
+              ],
+            },
+          ],
+          max_tokens: 500,
+          temperature: 0,
+        }),
       },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: "Reply with exactly the word: ok" },
-              { type: "image_url", image_url: { url: `data:image/png;base64,${TINY_PNG}` } },
-            ],
-          },
-        ],
-        max_tokens: 500,
-        temperature: 0,
-      }),
     });
-    const body = await res.text();
-    return classifyTestKeyResponse({ status: res.status, bodyText: body });
+    return classifyTestKeyResponse({ status: res.status, bodyText: res.bodyText });
   } catch (err) {
     return { ok: false, result: "error", message: `could not reach the model: ${err.message}` };
   }
 });
 
 ipcMain.handle("ozerfly:clearKey", () => {
-  keyStore.clear();
+  configStore.clear();
   return true;
 });
 
