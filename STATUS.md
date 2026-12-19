@@ -1,27 +1,27 @@
-# STATUS.md — session state (2026-12-18, v0.2.0 released)
+# STATUS.md — session state (2026-12-19, v0.2.1 released)
 
 ## Current state
 
-- **v0.2.0 IS PUBLISHED:** https://github.com/onemanorbit/ozerfly/releases/tag/v0.2.0 (PR #22 merged as `ddcdabf`, tag `v0.2.0`, release run 50287085836 success). Not a pre-release; not a draft.
-  - Assets (no spaces): `Ozerfly-0.2.0.AppImage`, `Ozerfly-Setup-0.2.0.exe`, `Ozerfly-0.2.0.dmg`, `Ozerfly-0.2.0.zip`, `checksums.txt`.
-  - Published checksums verified by downloading every asset and running `sha256sum -c checksums.txt`: all OK; names match the release assets exactly. The published AppImage was extracted (`--appimage-extract`, not run) and contains `resources/app.asar.unpacked/node_modules/@xenova/transformers`, `onnxruntime-node` (napi-v3 for linux/darwin/win32), `sharp`/`@img`, `@nut-tree-fork` and `clipboardy`.
-  - Main CI run for `ddcdabf` (50285787125) was fully green before tagging, including the Whisper test (`✓ transcribes spoken English from a WAV file`) and the packaged-app e2e job.
-- **v0.2.0 contents (all merged via PR #22):**
-  1. **Voice control, local and private.** Push-to-talk via the mic button or `Ctrl+Alt+V`; audio is captured with Web Audio PCM in the renderer and transcribed in the **main process** with `@xenova/transformers` (`Xenova/whisper-tiny.en` by default, `whisper-base.en` selectable). The model downloads once from Hugging Face with progress in the UI and is cached in `userData/whisper-models` (override: `OZERFLY_MODEL_DIR`) so voice works offline afterwards; audio never leaves the machine.
-  2. **Voice execution model.** Transcript fills the task box and runs (unless "review transcript first" is on); short replies via `window.speechSynthesis` (off switch, silent on failure); spoken "yes/approve" / "no/decline/stop" answered only while an approval prompt is open (listens at most once per 1.5 s over the last ~2.5 s, needs ≥1.5 s of audio; speech at any other time is never an approval).
-  3. **First-run panel + Test key.** Shown until a key is saved: suggested vision models per provider (NVIDIA default `nvidia/nemotron-3.5-super-vl-120b-a12b`), a **Test key** button (one tiny vision request; reports works / rejected / model cannot read images / error), free-key links, and a "Save your API key first" message when a task is started without a key.
-  4. **Smaller screenshots + timings.** Screenshots downscaled to longest side 1280 and encoded as JPEG q70 with Electron `nativeImage` (no native image dependency); each step logs its duration in seconds.
-  5. **Packaging.** `asarUnpack` for `onnxruntime-node`, `@xenova/transformers`, `@img`, `sharp`; macOS microphone usage string; `sharp` pinned via npm override to 0.35.x (no `binding.gyp`).
-  6. **Docs.** README + website voice claims and offline FAQ; remaining AGPL-3.0/CLA wording cleaned up for Apache-2.0; `DECISIONS.md` rows 38–46.
-- **Also merged since v0.1.2:** licence switch AGPL-3.0 → Apache-2.0 (PR #21, `f0fc353`), community files (PR #15), how-it-works GIF (PR #14).
-- **v0.1.1 remains pre-release with a do-not-use warning** (could not save an API key: `safeStorage.encryptString` was given a Buffer; the real Electron API only accepts strings). **v0.1.0 also remains pre-release with its warning.**
-- **Tests:** `npx vitest run` → 120 passed | 1 skipped (121) locally (Linux). New `tests/voice.test.js` (16 tests) and CI-gated `tests/voice.whisper.test.js`; CI adds a Linux-only "Whisper voice test" step (espeak-ng → WAV → real model → transcript contains "world"|"hello") and the existing packaged-app e2e job still passes.
+- **v0.2.1 IS PUBLISHED:** https://github.com/onemanorbit/ozerfly/releases/tag/v0.2.1 (PR #24 merged as `23e033e`, tag `v0.2.1`, release run 50432433820 success). Not a pre-release; not a draft.
+  - Assets (no spaces): `Ozerfly-0.2.1.AppImage` (204,226,384 B), `Ozerfly-Setup-0.2.1.exe` (151,735,165 B), `Ozerfly-0.2.1.dmg` (191,152,464 B), `Ozerfly-0.2.1.zip` (422,153,799 B), `checksums.txt` (347 B).
+  - Published checksums verified by downloading every asset and running `sha256sum -c checksums.txt`: all OK. The published AppImage was extracted (`--appimage-extract`, not run): `resources/app.asar` contains `src/renderer/vad.js`, `src/renderer/renderer.js`, `src/agent/voice.js`, `src/agent/model.js`, `src/main.js`; `resources/app.asar.unpacked/node_modules` still has `@xenova`, `onnxruntime-node`, `@nut-tree-fork`, `clipboardy`, `sharp`, `@img`.
+  - Release run 50432433820 needed one rerun of `build (macos-x64)` (attempt 2): the first attempt's build succeeded but `actions/upload-artifact` timed out (`CreateArtifact`) — a GitHub transient; attempt 2 and the `release` job succeeded.
+  - `main` CI run for `23e033e` (50431167176) was fully green before tagging, including the Whisper test and the packaged-app e2e job; PR #24 CI run (50430671026) was fully green.
+- **v0.2.0 is now a pre-release** with a note at the top of its body: "Superseded by v0.2.1" explaining the voice-approval removal, silence auto-stop, acts-without-asking default and Test key fix. v0.1.1 and v0.1.0 remain pre-releases with their do-not-use warnings.
+- **v0.2.1 "Skydive mode" contents (all merged via PR #24):**
+  1. **Voice: one press, hands free.** Press the mic button or `Ctrl+Alt+V` once and speak; an energy-based silence detector (`src/renderer/vad.js`, `SilenceDetector`) stops recording after ~1.5 s of silence (30 s maximum); pressing again stops early and transcribes. Transcript runs immediately unless "Review the transcript first" is on.
+  2. **Acts without asking.** "Ask before every click, key press and typing" defaults to off (setting kept). Sensitive actions always pause for a **click**: risky typed text, any click/key/typing the model marks `"sensitive": true` (sending a message, deleting, buying/paying, submitting a form, installing or running a command), and clicks whose note mentions send, delete, remove, buy, pay, checkout, submit, install or confirm.
+  3. **Voice approvals removed entirely.** No mic listening for yes/no; `matchVoiceApproval`/`parseVoiceCommand` deleted; approvals are click-only and the UI says so.
+  4. **Stop works at any time.** `Ctrl+Alt+S` / `Cmd+Alt+S` is registered for the whole session; "Task running — press Ctrl+Alt+S to stop." is shown while a task runs.
+  5. **Test key fixed for reasoning models.** `max_tokens: 500`; any HTTP 2xx counts as a working key (empty `content` is fine); classification in `classifyTestKeyResponse`.
+  6. **Docs.** README, SECURITY.md, website: "acts without asking; pauses for sensitive actions like sending, deleting or paying"; no voice approvals. `DECISIONS.md` row 17 updated (Stop registered at startup) and rows 47–52 added. Release notes updated.
+- **Tests:** `npx vitest run` → 135 passed | 1 skipped (136) locally (Linux). New `tests/vad.test.js` (silence auto-stop on synthetic audio, 30 s cap, quiet noise, 16 kHz); expanded `tests/prompts.test.js`, `tests/loop.test.js`, `tests/voice.test.js` (no voice approvals anywhere), `tests/model.test.js` (Test key classification). `tests/e2e/e2e.js`: packaged app — ordinary click/type run without asking, the model-marked sensitive Enter pauses and is approved by exactly one click; passed in CI.
 
 ## Open issues
 
-- #16 Claude provider, #17 Gemini provider (not started; owner said no other features during v0.2.0).
-- #18 Better "save your key first" message — addressed in v0.2.0 (first-run panel + message); issue still open.
+- #16 Claude provider, #17 Gemini provider (not started; wait for owner instructions).
 - #19 Unparsable model replies; #20 Wayland help text — still open.
+- #18 "save your key first" message — fixed in v0.2.0, closed.
 
 ## Owner instructions in force
 
@@ -29,18 +29,18 @@
 - Never `sudo` / install system packages locally.
 - No other features unless instructed.
 - Unattended permission: branch/commit/push/PR/merge/tag/release without asking; record judgment calls in `DECISIONS.md`.
+- Stop after 6 hours at the latest for the v0.2.1 task.
 
-## What is left after v0.2.0
+## What is left after v0.2.1
 
 1. Demo GIF in a virtual display with a real vision model — blocked: no NVIDIA key, no Xvfb/ffmpeg on the owner's machine (BLOCKED.md).
 2. Apple-chip macOS build when a runner is available; npm publish (no token); signing certs; real-machine verification (BLOCKED.md).
 3. Pro waitlist pinned GitHub issue + launch posts — owner-side, after release.
 4. Remaining features (saved tasks, local MCP server, plugin packaging, built-in Claude/Gemini providers) — not started; wait for owner instructions.
-5. Issue #18 can be closed (fixed in v0.2.0); #19/#20/#16/#17 remain.
 
 ## Notes
 
 - Voice CI step installs `espeak-ng`, renders "hello world" to a WAV, sets `OZERFLY_WHISPER_WAV` and `OZERFLY_MODEL_DIR`, and runs `xvfb-run -a npx vitest run tests/voice.whisper.test.js`; espeak-ng's robotic voice can come out as "the low world.", so the assertion accepts either word.
-- Local Whisper verification (no audio device/speaker needed): a 48 kHz sine WAV went through `wavToInt16` → `resampleTo16k` → `transcribeAudio` with the tiny model (downloaded to `/tmp/opencode/model-cache`, later removed) and produced `[Music]`.
-- Release workflow now mentions voice control and the first-run key test in the release notes.
+- The macOS GitHub runner was slow on the main CI run (`actions/checkout` took ~11 minutes) but recovered; e2e/whisper/tests all passed.
+- Release workflow notes now mention sensitive-only click approvals, voice silence auto-stop, Test key for reasoning models and the always-on Stop hotkey.
 - Model cache lives in `app.getPath("userData")/whisper-models` because the asar is read-only.
