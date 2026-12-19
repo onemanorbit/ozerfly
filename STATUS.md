@@ -43,6 +43,7 @@
 ## Notes
 
 - The demo script waits up to 300 s for a task that already logged a model error; the workflow therefore took ~5 min per failed attempt. Future edits could stop early on `Model call failed`/`Stopped`, but it did not block the retry policy.
+- **Post-release e2e fix (PR #28):** the packaged-app e2e restart step was flaky — the relaunched app could fail to bind the CDP port (`Address already in use`) while the first instance was still releasing it, so the test connected to the wrong renderer and reported "provider not restored". Fixed by giving each launch a fresh `--remote-debugging-port` (waiting for the old port to be released and skipping occupied ports) and by having `waitForRenderer` wait for the "Ozerfly ready" init log before reading the fields. Test-only change; no product code touched.
 - Voice CI step installs `espeak-ng`, renders "hello world" to a WAV, sets `OZERFLY_WHISPER_WAV` and `OZERFLY_MODEL_DIR`, and runs `xvfb-run -a npx vitest run tests/voice.whisper.test.js`; its assertion accepts "world" or "hello".
 - Release workflow notes updated for v0.2.2 (settings persistence, key-free saves, presets, friendly retries, Enter-to-send approval, README comparison/translations).
 - Model cache lives in `app.getPath("userData")/whisper-models` because the asar is read-only.
