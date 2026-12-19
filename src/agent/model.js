@@ -132,3 +132,28 @@ export function parseModelContent(bodyText) {
   }
   return content;
 }
+
+// Interpret the response to the "Test key" probe. Any HTTP 2xx means the key
+// and model were accepted; reasoning models may spend the token budget on
+// hidden reasoning and return empty content, which is still a working key.
+export function classifyTestKeyResponse({ status, bodyText = "" }) {
+  const body = String(bodyText || "");
+  if (status >= 200 && status < 300) {
+    let content = "";
+    try {
+      const data = JSON.parse(body);
+      const raw = data?.choices?.[0]?.message?.content;
+      if (typeof raw === "string") content = raw.trim();
+    } catch {
+      // A 2xx reply is enough; a non-JSON body does not make the key invalid.
+    }
+    return {
+      ok: true,
+      result: "works",
+      message: content || "the provider accepted the key (HTTP " + status + ")",
+    };
+  }
+  if (status === 401 || status === 403) return { ok: true, result: "rejected" };
+  if (looksLikeVisionRejection(status, body)) return { ok: true, result: "vision-unsupported" };
+  return { ok: true, result: "error", message: `API error ${status}: ${body.slice(0, 200)}` };
+}

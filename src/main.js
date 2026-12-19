@@ -6,11 +6,11 @@ import { fileURLToPath } from "node:url";
 import { runTask } from "./agent/loop.js";
 import { createNutDriver, createFakeDriver } from "./agent/actions.js";
 import { createFakeModel, SCRIPT_SUCCESS } from "./agent/fakeModel.js";
-import { callModel, buildVisionMessages, joinUrl } from "./agent/model.js";
+import { callModel, buildVisionMessages, classifyTestKeyResponse, joinUrl } from "./agent/model.js";
 import { SYSTEM_PROMPT, normalizeAction } from "./agent/prompts.js";
 import { detectSession } from "./agent/session.js";
 import { createKeyStore, createSettingsStore, redactConfig } from "./agent/store.js";
-import { configureWhisper, matchVoiceApproval, transcribeAudio, DEFAULT_WHISPER_MODEL } from "./agent/voice.js";
+import { configureWhisper, transcribeAudio, DEFAULT_WHISPER_MODEL } from "./agent/voice.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SMOKE = process.env.OZERFLY_SMOKE === "1" || process.argv.includes("--smoke");
@@ -43,7 +43,7 @@ function send(channel, payload) {
 }
 
 function confirmEveryAction() {
-  return settingsStore.load().confirmEveryAction !== false;
+  return settingsStore.load().confirmEveryAction === true;
 }
 
 function showWindow() {
@@ -214,31 +214,12 @@ ipcMain.handle("ozerfly:testKey", async (_e, config) => {
             ],
           },
         ],
-        max_tokens: 5,
+        max_tokens: 500,
         temperature: 0,
       }),
     });
     const body = await res.text();
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) {
-        return { ok: true, result: "rejected" };
-      }
-      if (/image|vision|multimodal|content part|image_url/i.test(body) && (res.status === 400 || res.status === 404 || res.status === 422)) {
-        return { ok: true, result: "vision-unsupported" };
-      }
-      return { ok: true, result: "error", message: `API error ${res.status}: ${body.slice(0, 200)}` };
-    }
-    let data;
-    try {
-      data = JSON.parse(body);
-    } catch {
-      return { ok: true, result: "error", message: "model API returned non-JSON body" };
-    }
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) {
-      return { ok: true, result: "error", message: "model returned empty content" };
-    }
-    return { ok: true, result: "works", message: content.trim() };
+    return classifyTestKeyResponse({ status: res.status, bodyText: body });
   } catch (err) {
     return { ok: false, result: "error", message: `could not reach the model: ${err.message}` };
   }
@@ -295,7 +276,7 @@ ipcMain.handle("ozerfly:transcribe", async (_e, payload) => {
         send("ozerfly:voice-progress", { progress, file: info?.file || null });
       },
     });
-    return { ok: true, text, approval: matchVoiceApproval(text) };
+    return { ok: true, text };
   } catch (err) {
     return { ok: false, error: err.message };
   }
@@ -327,7 +308,6 @@ ipcMain.handle("ozerfly:runTask", async (_e, task) => {
   running = true;
   stopRequested = false;
   taskAbort = new AbortController();
-  globalShortcut.register(STOP_ACCELERATOR, requestStop);
   try {
     const driver = FAKE
       ? fakeDriver
@@ -354,7 +334,6 @@ ipcMain.handle("ozerfly:runTask", async (_e, task) => {
     send("ozerfly:log", { level: "error", message: `Unexpected error: ${err.message}` });
     return { status: "error", error: err.message };
   } finally {
-    globalShortcut.unregister(STOP_ACCELERATOR);
     showWindow();
     running = false;
     taskAbort = null;
@@ -374,6 +353,9 @@ app.whenReady().then(() => {
   });
   session.defaultSession.setPermissionCheckHandler(() => true);
   createWindow();
+  // Stop is registered for the whole session so it works at any time, even
+  // between tasks; pressing it while idle is harmless.
+  globalShortcut.register(STOP_ACCELERATOR, requestStop);
   globalShortcut.register(VOICE_ACCELERATOR, () => send("ozerfly:voice-toggle"));
   if (SMOKE) {
     setTimeout(async () => {

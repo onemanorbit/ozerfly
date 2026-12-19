@@ -33,4 +33,4 @@ mac:
   category: public.app-category.developer-tools
   identity: null
   extendInfo:
-    NSMicrophoneUsageDescription: "Ozerfly only uses the microphone while you hold the mic button or the voice hotkey, to turn your speech into a task."
+    NSMicrophoneUsageDescription: "Ozerfly only uses the microphone while you are recording a task with the mic button or the voice hotkey, to turn your speech into text."

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { joinUrl, buildVisionMessages, callModel, ModelError, PROVIDER_PRESETS } from "../src/agent/model.js";
+import { joinUrl, buildVisionMessages, callModel, classifyTestKeyResponse, ModelError, PROVIDER_PRESETS } from "../src/agent/model.js";
 import { SYSTEM_PROMPT } from "../src/agent/prompts.js";
 
 describe("joinUrl", () => {
@@ -128,6 +128,53 @@ describe("callModel", () => {
     await callModel({ ...base, messages: [], fetchImpl, signal: new AbortController().signal });
     const [, init] = fetchImpl.mock.calls[0];
     expect(init.signal).toBeDefined();
+  });
+});
+
+describe("Test key result classification", () => {
+  it("treats a 200 reply with empty content as a working key (reasoning models)", () => {
+    const body = JSON.stringify({
+      choices: [{ message: { role: "assistant", content: "" }, finish_reason: "length" }],
+    });
+    const result = classifyTestKeyResponse({ status: 200, bodyText: body });
+    expect(result.ok).toBe(true);
+    expect(result.result).toBe("works");
+    expect(result.message).toMatch(/accepted the key/);
+  });
+
+  it("treats a 200 reply with no message content at all as a working key", () => {
+    const body = JSON.stringify({ choices: [{ message: { role: "assistant", reasoning_content: "thinking…" } }] });
+    expect(classifyTestKeyResponse({ status: 200, bodyText: body }).result).toBe("works");
+  });
+
+  it("returns the model's reply when the 200 answer has content", () => {
+    const body = JSON.stringify({ choices: [{ message: { content: "  ok  " } }] });
+    const result = classifyTestKeyResponse({ status: 200, bodyText: body });
+    expect(result.result).toBe("works");
+    expect(result.message).toBe("ok");
+  });
+
+  it("treats another 2xx status as working too", () => {
+    expect(classifyTestKeyResponse({ status: 201, bodyText: "" }).result).toBe("works");
+  });
+
+  it("reports 401 and 403 as rejected", () => {
+    expect(classifyTestKeyResponse({ status: 401, bodyText: "unauthorized" }).result).toBe("rejected");
+    expect(classifyTestKeyResponse({ status: 403, bodyText: "forbidden" }).result).toBe("rejected");
+  });
+
+  it("reports an image rejection as vision-unsupported", () => {
+    const result = classifyTestKeyResponse({
+      status: 400,
+      bodyText: "this model does not support image_url content",
+    });
+    expect(result.result).toBe("vision-unsupported");
+  });
+
+  it("reports other errors with the status code", () => {
+    const result = classifyTestKeyResponse({ status: 500, bodyText: "boom" });
+    expect(result.result).toBe("error");
+    expect(result.message).toContain("500");
   });
 });
 

@@ -57,6 +57,7 @@ button.icon.recording {
   background: #8a1f1f; box-shadow: 0 0 0 2px #ff8080 inset;
 }
 .hint { font-size: 11px; color: #6b7280; margin: 4px 0 0; }
+#running-hint { color: #ffd57a; font-weight: 600; }
 
 #approval { border-top: 1px solid #3a3014; background: #1c1a12; }
 #approval pre {

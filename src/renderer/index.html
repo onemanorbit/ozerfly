@@ -66,10 +66,10 @@
 
   <section id="safety">
     <div class="row checkbox">
-      <label for="confirm-all"><input type="checkbox" id="confirm-all" checked /> Ask before every click, key press and typing</label>
+      <label for="confirm-all"><input type="checkbox" id="confirm-all" /> Ask before every click, key press and typing</label>
     </div>
     <div class="row checkbox">
-      <label for="voice-enabled"><input type="checkbox" id="voice-enabled" checked /> Voice control — push-to-talk (mic button or Ctrl+Alt+V)</label>
+      <label for="voice-enabled"><input type="checkbox" id="voice-enabled" checked /> Voice control — press the mic button or Ctrl+Alt+V, then speak</label>
     </div>
     <div class="row checkbox">
       <label for="voice-review-first"><input type="checkbox" id="voice-review-first" /> Review the transcript before Ozerfly runs it</label>
@@ -84,18 +84,19 @@
         <option value="base">Base (English, better, ~145 MB)</option>
       </select>
     </div>
-    <p class="hint">Recommended. If you turn the approval off, Ozerfly acts without asking each step; risky typing (payments, deletions, sudo, …) still asks. Ozerfly hides its own window while it captures the screen and acts.</p>
-    <p class="hint">Voice is transcribed locally with Whisper — the audio never leaves this computer. The model downloads once and is cached for offline use. Voice approvals only work while an approval prompt is visible.</p>
+    <p class="hint">Ozerfly acts without asking; it pauses for a click only for sensitive actions like sending, deleting or paying. Turn the checkbox on to approve every click, key press and typing.</p>
+    <p class="hint">Voice is transcribed locally with Whisper — the audio never leaves this computer. Press once and speak: recording stops after about 1.5 seconds of silence (30 seconds maximum), and pressing again stops it early. Voice never approves actions; sensitive steps always wait for a click.</p>
   </section>
 
   <section id="task-area">
     <textarea id="task" rows="3" placeholder="What should Ozerfly do on your desktop? (Enter to run, Shift+Enter for a new line)"></textarea>
     <div class="row buttons">
-      <button id="mic" class="icon" title="Push-to-talk (Ctrl+Alt+V)">🎤</button>
+      <button id="mic" class="icon" title="Press to record, press again to stop (Ctrl+Alt+V)">🎤</button>
       <span id="voice-status" class="badge hidden"></span>
       <button id="run">Run</button>
       <button id="stop" class="danger" disabled>Stop</button>
     </div>
+    <p class="hint" id="running-hint" hidden></p>
     <p class="hint" id="hotkey-hint"></p>
   </section>
 
@@ -106,6 +107,7 @@
       <button id="approve">Approve</button>
       <button id="decline" class="danger">Decline</button>
     </div>
+    <p class="hint">Sensitive step — approve or decline by clicking. Voice cannot approve actions.</p>
   </section>
 
   <section id="log" aria-live="polite"></section>
@@ -114,6 +116,7 @@
     <p>Ozerfly is an independent project, not affiliated with or endorsed by OpenAI. Skydive is OpenAI's product. <a href="https://github.com/onemanorbit/ozerfly" title="Ozerfly on GitHub">GitHub</a></p>
   </footer>
 
+  <script src="vad.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

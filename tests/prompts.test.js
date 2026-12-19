@@ -67,6 +67,25 @@ describe("normalizeAction", () => {
     expect(normalizeAction({ action: "scroll", direction: "up", amount: 1000 }, size).amount).toBe(10);
     expect(normalizeAction({ action: "wait", amount: 9999 }, size).amount).toBe(10);
   });
+
+  it("carries the model's sensitive flag and reason on actions", () => {
+    const click = normalizeAction(
+      { action: "click", x: 5, y: 6, note: "send it", sensitive: true, reason: "sends the message" },
+      size,
+    );
+    expect(click.sensitive).toBe(true);
+    expect(click.sensitiveReason).toBe("sends the message");
+    const key = normalizeAction({ action: "key", key: "enter", sensitive: true, reason: "submits the form" }, size);
+    expect(key.sensitive).toBe(true);
+    expect(key.sensitiveReason).toBe("submits the form");
+    const typed = normalizeAction({ action: "type", text: "hello", sensitive: true, reason: "sends a chat message" }, size);
+    expect(typed.sensitive).toBe(true);
+    expect(typed.sensitiveReason).toBe("sends a chat message");
+    // Non-sensitive actions stay unchanged.
+    const plain = normalizeAction({ action: "click", x: 1, y: 2, note: "open menu", sensitive: false }, size);
+    expect(plain.sensitive).toBeUndefined();
+    expect(plain.sensitiveReason).toBeUndefined();
+  });
 });
 
 describe("risk assessment", () => {
@@ -85,29 +104,87 @@ describe("risk assessment", () => {
     expect(assessRisk({ type: "type", text }, { confirmAll: false }).needsApproval).toBe(expected);
   });
 
-  it("asks before every click, key press and typing by default", () => {
-    expect(assessRisk({ type: "click", x: 10, y: 20 }).needsApproval).toBe(true);
-    expect(assessRisk({ type: "double_click", x: 10, y: 20 }).needsApproval).toBe(true);
-    expect(assessRisk({ type: "right_click", x: 10, y: 20 }).needsApproval).toBe(true);
-    expect(assessRisk({ type: "key", key: "enter" }).needsApproval).toBe(true);
-    expect(assessRisk({ type: "type", text: "hello world" }).needsApproval).toBe(true);
-    expect(assessRisk({ type: "scroll", direction: "down", amount: 3 }).needsApproval).toBe(false);
-    expect(assessRisk({ type: "wait", amount: 1 }).needsApproval).toBe(false);
-    expect(assessRisk({ type: "done" }).needsApproval).toBe(false);
+  it("does not ask for ordinary actions when per-action approval is off (the default)", () => {
+    for (const action of [
+      { type: "click", x: 10, y: 20, note: "open the menu" },
+      { type: "double_click", x: 10, y: 20, note: "open the file" },
+      { type: "right_click", x: 10, y: 20, note: "show options" },
+      { type: "key", key: "ctrl+a", note: "select all" },
+      { type: "type", text: "hello world", note: "type greeting" },
+      { type: "scroll", direction: "down", amount: 3 },
+      { type: "wait", amount: 1 },
+      { type: "done" },
+    ]) {
+      expect(assessRisk(action).needsApproval, JSON.stringify(action)).toBe(false);
+    }
   });
 
-  it("with confirmAll off, only risky typing asks", () => {
+  it("asks before every click, key press and typing when the setting is on", () => {
+    const opts = { confirmAll: true };
+    expect(assessRisk({ type: "click", x: 10, y: 20 }, opts).needsApproval).toBe(true);
+    expect(assessRisk({ type: "double_click", x: 10, y: 20 }, opts).needsApproval).toBe(true);
+    expect(assessRisk({ type: "right_click", x: 10, y: 20 }, opts).needsApproval).toBe(true);
+    expect(assessRisk({ type: "key", key: "enter" }, opts).needsApproval).toBe(true);
+    expect(assessRisk({ type: "type", text: "hello world" }, opts).needsApproval).toBe(true);
+    expect(assessRisk({ type: "scroll", direction: "down", amount: 3 }, opts).needsApproval).toBe(false);
+    expect(assessRisk({ type: "wait", amount: 1 }, opts).needsApproval).toBe(false);
+    expect(assessRisk({ type: "done" }, opts).needsApproval).toBe(false);
+  });
+
+  it("always asks for actions the model marked sensitive, even with confirmAll off", () => {
+    const markedClick = assessRisk(
+      { type: "click", x: 10, y: 20, note: "blue button", sensitive: true, sensitiveReason: "sends the email" },
+      { confirmAll: false },
+    );
+    expect(markedClick.needsApproval).toBe(true);
+    expect(markedClick.reason).toContain("sends the email");
+    const markedKey = assessRisk(
+      { type: "key", key: "enter", note: "compose", sensitive: true, sensitiveReason: "runs the command" },
+      { confirmAll: false },
+    );
+    expect(markedKey.needsApproval).toBe(true);
+    expect(markedKey.reason).toContain("runs the command");
+    const markedType = assessRisk(
+      { type: "type", text: "hello", note: "chat", sensitive: true, sensitiveReason: "sends a message" },
+      { confirmAll: false },
+    );
+    expect(markedType.needsApproval).toBe(true);
+  });
+
+  it("always asks for clicks whose note mentions a sensitive outcome", () => {
+    for (const note of [
+      "send the email",
+      "delete the file",
+      "remove the item",
+      "buy now",
+      "pay the invoice",
+      "checkout",
+      "submit the form",
+      "install the update",
+      "confirm the order",
+    ]) {
+      const risk = assessRisk({ type: "click", x: 1, y: 2, note }, { confirmAll: false });
+      expect(risk.needsApproval, note).toBe(true);
+      expect(risk.reason, note).toContain(note);
+    }
+    // Double and right clicks with sensitive notes are caught too.
+    expect(assessRisk({ type: "double_click", x: 1, y: 2, note: "delete it" }, { confirmAll: false }).needsApproval).toBe(true);
+    expect(assessRisk({ type: "right_click", x: 1, y: 2, note: "remove" }, { confirmAll: false }).needsApproval).toBe(true);
+    // A key note is not matched by the click heuristic (the model's flag covers keys).
+    expect(assessRisk({ type: "key", key: "enter", note: "send the form" }, { confirmAll: false }).needsApproval).toBe(false);
+  });
+
+  it("with confirmAll off, risky typing still asks and ordinary typing does not", () => {
     const opts = { confirmAll: false };
-    expect(assessRisk({ type: "click", x: 10, y: 20 }, opts).needsApproval).toBe(false);
-    expect(assessRisk({ type: "key", key: "ctrl+a" }, opts).needsApproval).toBe(false);
     expect(assessRisk({ type: "type", text: "hello world" }, opts).needsApproval).toBe(false);
     expect(assessRisk({ type: "type", text: "sudo rm -rf /" }, opts).needsApproval).toBe(true);
   });
 
-  it("approval reasons describe the action", () => {
-    expect(assessRisk({ type: "click", x: 5, y: 6 }).reason).toContain("click at (5, 6)");
-    expect(assessRisk({ type: "key", key: "ctrl+c" }).reason).toContain("ctrl+c");
-    expect(assessRisk({ type: "type", text: "hello" }).reason).toContain("hello");
+  it("approval reasons describe the action when the setting is on", () => {
+    const opts = { confirmAll: true };
+    expect(assessRisk({ type: "click", x: 5, y: 6 }, opts).reason).toContain("click at (5, 6)");
+    expect(assessRisk({ type: "key", key: "ctrl+c" }, opts).reason).toContain("ctrl+c");
+    expect(assessRisk({ type: "type", text: "hello" }, opts).reason).toContain("hello");
   });
 
   it("every risky pattern is case-insensitive", () => {

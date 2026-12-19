@@ -18,14 +18,14 @@ let captureStream = null;
 let captureSource = null;
 let captureNode = null;
 let captureSink = null;
+let captureDetector = null;
 let captureChunks = [];
-let captureSize = 0;
-let captureMode = null;
 let captureSampleRate = 48000;
 let micUnavailable = false;
 let captureStarting = false;
-let approvalTranscribing = false;
-let lastApprovalTry = 0;
+
+const VOICE_SILENCE_MS = 1500;
+const VOICE_MAX_MS = 30000;
 
 const synth = typeof window.speechSynthesis !== "undefined" ? window.speechSynthesis : null;
 
@@ -41,6 +41,13 @@ function setRunning(value) {
   running = value;
   el("run").disabled = value;
   el("stop").disabled = !value;
+  el("running-hint").hidden = !value;
+}
+
+function stopKeyLabel() {
+  const accel = state?.stopAccelerator || "CommandOrControl+Alt+S";
+  const ctrl = state?.session?.type === "darwin" ? "Cmd" : "Ctrl";
+  return accel.replace("CommandOrControl", ctrl);
 }
 
 function setSessionBadge(session) {
@@ -150,14 +157,13 @@ function cleanupCapture() {
   captureSource = null;
   captureSink = null;
   captureStream = null;
+  captureDetector = null;
   captureChunks = [];
-  captureSize = 0;
-  captureMode = null;
 }
 
-async function startCapture(mode) {
+async function startCapture() {
   if (captureNode || captureStarting) return false;
-  if (mode === "approval" && micUnavailable) return false;
+  if (micUnavailable) return false;
   captureStarting = true;
   try {
     captureStream = await navigator.mediaDevices.getUserMedia({
@@ -181,8 +187,11 @@ async function startCapture(mode) {
     captureSink = audioCtx.createGain();
     captureSink.gain.value = 0;
     captureChunks = [];
-    captureSize = 0;
-    captureMode = mode;
+    captureDetector = new window.OzerflyVad.SilenceDetector({
+      sampleRate: captureSampleRate,
+      silenceMs: VOICE_SILENCE_MS,
+      maxMs: VOICE_MAX_MS,
+    });
     captureNode.onaudioprocess = (event) => {
       const input = event.inputBuffer.getChannelData(0);
       const pcm = new Int16Array(input.length);
@@ -191,13 +200,18 @@ async function startCapture(mode) {
         pcm[i] = Math.round(s < 0 ? s * 32768 : s * 32767);
       }
       captureChunks.push(pcm);
-      captureSize += pcm.length;
-      if (captureMode === "approval") maybeTranscribeApproval();
+      const verdict = captureDetector?.push(input);
+      if (verdict?.stop) {
+        log("info", verdict.reason === "max"
+          ? "Voice: 30 seconds reached — transcribing."
+          : "Voice: silence detected — transcribing.");
+        stopCapture(false);
+      }
     };
     captureSource.connect(captureNode);
     captureNode.connect(captureSink);
     captureSink.connect(audioCtx.destination);
-    setVoiceStatus(mode === "approval" ? "listening for yes/no" : "listening");
+    setVoiceStatus("listening — speak, then pause");
     return true;
   } catch (err) {
     cleanupCapture();
@@ -209,10 +223,9 @@ async function startCapture(mode) {
 function stopCapture(discard = false) {
   if (!captureNode) return;
   const chunks = captureChunks;
-  const mode = captureMode;
   cleanupCapture();
   setVoiceStatus("");
-  if (!discard && mode === "dictation") transcribeDictation(chunks);
+  if (!discard) transcribeDictation(chunks);
 }
 
 async function transcribeDictation(chunks) {
@@ -252,31 +265,6 @@ async function transcribeDictation(chunks) {
   }
 }
 
-async function maybeTranscribeApproval() {
-  if (approvalTranscribing || !approvalVisible || currentApprovalId == null) return;
-  if (captureSize < Math.round(captureSampleRate * 1.5)) return;
-  const now = Date.now();
-  if (now - lastApprovalTry < 1500) return;
-  lastApprovalTry = now;
-  approvalTranscribing = true;
-  // Transcribe the most recent couple of seconds of speech.
-  const all = concatChunks(captureChunks);
-  const max = Math.round(captureSampleRate * 2.5);
-  const recent = all.length > max ? all.subarray(all.length - max) : all;
-  try {
-    const result = await transcribePcm(recent, captureSampleRate);
-    if (result?.ok && result.approval && approvalVisible) {
-      log("info", `Voice approval: ${result.approval}`);
-      if (result.approval === "approve") approveCurrent();
-      else declineCurrent();
-    }
-  } catch {
-    // Ignore a failed chunk; the next one may work.
-  } finally {
-    approvalTranscribing = false;
-  }
-}
-
 async function toggleVoice() {
   if (!voiceSettings.voiceEnabled) {
     log("warn", "Voice control is off — turn it on in the settings above.");
@@ -287,8 +275,7 @@ async function toggleVoice() {
     return;
   }
   micUnavailable = false;
-  if (approvalVisible) await startCapture("approval");
-  else await startCapture("dictation");
+  await startCapture();
 }
 
 async function saveVoiceSettings() {
@@ -373,8 +360,9 @@ async function init() {
   state = await window.ozerfly.getState();
   setSessionBadge(state.session);
   el("mode-badge").classList.toggle("hidden", !state.fakeMode);
-  el("confirm-all").checked = state.confirmEveryAction !== false;
-  el("hotkey-hint").textContent = `Global stop hotkey: ${state.stopAccelerator.replace("CommandOrControl", state.session.type === "darwin" ? "Cmd" : "Ctrl")} · Voice: Ctrl+Alt+V`;
+  el("confirm-all").checked = state.confirmEveryAction === true;
+  el("running-hint").textContent = `Task running — press ${stopKeyLabel()} to stop.`;
+  el("hotkey-hint").textContent = `Global stop hotkey: ${stopKeyLabel()} · Voice: Ctrl+Alt+V`;
   voiceSettings = (await window.ozerfly.getVoiceSettings()) || voiceSettings;
   el("voice-enabled").checked = voiceSettings.voiceEnabled;
   el("voice-review-first").checked = voiceSettings.voiceReviewFirst;
@@ -404,7 +392,7 @@ el("confirm-all").addEventListener("change", async () => {
     await window.ozerfly.setConfirmEveryAction(enabled);
     log("info", enabled
       ? "Approval: Ozerfly will ask before every click, key press and typing."
-      : "Approval: per-action prompts off. Risky typing still asks.");
+      : "Approval: per-action prompts off. Sensitive actions (send, delete, pay, submit, install, commands) still ask.");
   } catch (err) {
     el("confirm-all").checked = !enabled;
     log("error", `Could not save the approval setting: ${err.message}`);
@@ -487,9 +475,6 @@ window.ozerfly.onApproval(({ id, action, reason }) => {
   el("approval-action").textContent = JSON.stringify(action, null, 2);
   el("approval").classList.remove("hidden");
   speak("Approval needed");
-  if (voiceSettings.voiceEnabled && !captureNode) {
-    startCapture("approval");
-  }
 });
 
 function approveCurrent() {
@@ -497,7 +482,6 @@ function approveCurrent() {
   const id = currentApprovalId;
   currentApprovalId = null;
   approvalVisible = false;
-  stopCapture(true);
   el("approval").classList.add("hidden");
   window.ozerfly.approvalResponse({ id, approved: true });
 }
@@ -507,7 +491,6 @@ function declineCurrent() {
   const id = currentApprovalId;
   currentApprovalId = null;
   approvalVisible = false;
-  stopCapture(true);
   el("approval").classList.add("hidden");
   window.ozerfly.approvalResponse({ id, approved: false });
 }
