@@ -23,6 +23,7 @@
 
 import { app, BrowserWindow, safeStorage } from "electron";
 import http from "node:http";
+import net from "node:net";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -30,7 +31,7 @@ import path from "node:path";
 const APPIMAGE = process.env.OZERFLY_E2E_APPIMAGE;
 const EXTRACT = process.env.OZERFLY_E2E_EXTRACT === "1";
 const TEST_KEY = "sk-e2e-test-key-do-not-use";
-const PORT_CDP = 9222;
+let PORT_CDP = 9222;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -38,6 +39,15 @@ let appOut = "";
 let child = null;
 let server = null;
 let targetWin = null;
+
+function portInUse(port) {
+  return new Promise((resolve) => {
+    const probe = net.createServer();
+    probe.once("error", () => { probe.close(); resolve(true); });
+    probe.once("listening", () => probe.close(() => resolve(false)));
+    probe.listen(port, "127.0.0.1");
+  });
+}
 
 function cleanup(code) {
   try { child?.kill("SIGTERM"); } catch { /* ignore */ }
@@ -60,14 +70,14 @@ function assert(cond, message) {
   if (!cond) throw new Error(message);
 }
 
-function spawnApp() {
+function spawnApp(port) {
   const args = [];
   if (EXTRACT) args.push("--appimage-extract-and-run");
   // Headless runners have no recognised desktop environment, so Electron would
   // fall back to the insecure "basic_text" store; force the real libsecret
   // backend (what GNOME/XFCE users get automatically on real desktops).
   args.push("--password-store=gnome-libsecret");
-  args.push("--no-sandbox", `--remote-debugging-port=${PORT_CDP}`, "--remote-allow-origins=*");
+  args.push("--no-sandbox", `--remote-debugging-port=${port}`, "--remote-allow-origins=*");
   console.log("launching", APPIMAGE, args.join(" "));
   child = spawn(APPIMAGE, args, { stdio: ["ignore", "pipe", "pipe"] });
   child.stdout.on("data", (d) => { appOut += d; });
@@ -99,8 +109,11 @@ function stopApp() {
 async function waitForRenderer(cdp) {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
+    // "Ozerfly ready" is logged at the end of renderer init(), so by the time
+    // it appears the saved config has already been applied to the fields.
     const ready = await cdp.eval(
-      `!!(window.ozerfly && document.getElementById("save-key") && document.getElementById("provider"))`,
+      `!!(window.ozerfly && document.getElementById("save-key") && document.getElementById("provider") &&
+        document.getElementById("log") && document.getElementById("log").textContent.includes("Ozerfly ready"))`,
     );
     if (ready) return;
     await sleep(300);
@@ -154,12 +167,12 @@ function startMockServer(scriptFor) {
 // CDP client for the packaged app's renderer (Node >= 22 global WebSocket).
 // ---------------------------------------------------------------------------
 
-async function waitForCdp(timeoutMs = 90_000) {
+async function waitForCdp(timeoutMs = 90_000, port = PORT_CDP) {
   const deadline = Date.now() + timeoutMs;
   let lastErr = "";
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(`http://127.0.0.1:${PORT_CDP}/json/list`);
+      const res = await fetch(`http://127.0.0.1:${port}/json/list`);
       const targets = await res.json();
       const page = targets.find((t) => t.type === "page" && /index\.html/.test(t.url || ""));
       if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
@@ -169,7 +182,7 @@ async function waitForCdp(timeoutMs = 90_000) {
     }
     await sleep(500);
   }
-  throw new Error(`packaged app CDP not reachable on :${PORT_CDP} (${lastErr})`);
+  throw new Error(`packaged app CDP not reachable on :${port} (${lastErr})`);
 }
 
 function connectCdp(wsUrl) {
@@ -274,12 +287,13 @@ app.whenReady().then(async () => {
   });
   console.log("mock model server on 127.0.0.1:" + port);
 
-  // 3. Launch the packaged app with remote debugging.
-  spawnApp();
+    // 3. Launch the packaged app with remote debugging.
+    let port1 = PORT_CDP;
+    spawnApp(port1);
 
-  try {
-    // 4. Connect to the app renderer over CDP.
-    const wsUrl = await waitForCdp();
+    try {
+      // 4. Connect to the app renderer over CDP.
+      const wsUrl = await waitForCdp(90_000, port1);
     let cdp = await connectCdp(wsUrl);
     console.log("connected to packaged app renderer");
 
@@ -335,11 +349,17 @@ app.whenReady().then(async () => {
 
     // 5b. Restart the app (like an upgrade relaunch): provider and model must
     //     come back filled in, and changing the model must save without
-    //     re-entering the stored API key.
+    //     re-entering the stored API key. Use a fresh CDP port because the old
+    //     process may still be releasing its debug port when we respawn.
     cdp.close();
     await stopApp();
-    spawnApp();
-    const wsUrl2 = await waitForCdp();
+    let port2 = port1 + 1;
+    // Wait for the old debug port to be released (bounded), then pick a free port.
+    const releaseDeadline = Date.now() + 10_000;
+    while (Date.now() < releaseDeadline && (await portInUse(port1))) await sleep(200);
+    while (await portInUse(port2)) port2 += 1;
+    spawnApp(port2);
+    const wsUrl2 = await waitForCdp(90_000, port2);
     const cdp2 = await connectCdp(wsUrl2);
     await waitForRenderer(cdp2);
     let restored = null;
