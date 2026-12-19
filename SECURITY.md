@@ -40,7 +40,7 @@ Every open alert was reviewed. Critical and high alerts were **fixed by upgradin
 - `file-type` (moderate, runtime, transitive of `@nut-tree-fork/nut-js`): the fix, 21.3.1, changed the API incompatibly with nut-js 4.2.6. Forcing it would break screen-capture parsing. Accepted at moderate severity; will be fixed when nut-js ships a release using file-type ≥ 21.3.1 (tracked via Dependabot).
 - The rest (`jimp`, `glob`, `cacache`, `minimatch`, `semver`, electron-builder internals, vitest internals, …) are used only to build and test, never shipped or executed by end users. Not dismissed — left open and monitored via Dependabot.
 
-## Known v0.2.1 limitations (documented, by design)
+## Known v0.2.2 limitations (documented, by design)
 
 - By default Ozerfly acts without asking and only pauses for sensitive actions; the sensitive-action detection (model flag, risky typing patterns, click-note keywords) is conservative, not a guarantee; users should watch the action log. A setting asks before every click, key press and typing.
 - Installers are unsigned (Windows SmartScreen and macOS Gatekeeper will warn) until code-signing certificates exist — see BLOCKED.md.

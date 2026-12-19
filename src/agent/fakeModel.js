@@ -18,7 +18,7 @@ export function createFakeModel(script = [], { normalize }) {
 export const SCRIPT_SUCCESS = [
   { note: "open the editor", action: "click", x: 640, y: 400 },
   { note: "type the text", action: "type", text: "hello world" },
-  { note: "confirm", action: "key", key: "enter" },
+  { note: "press enter", action: "key", key: "enter" },
   { note: "done", action: "done", note: "typed hello world" },
 ];
 

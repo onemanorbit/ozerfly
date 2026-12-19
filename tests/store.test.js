@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createKeyStore, createSettingsStore, redactConfig } from "../src/agent/store.js";
+import { createKeyStore, createSettingsStore, createConfigStore, redactConfig } from "../src/agent/store.js";
 
 function makeDeps() {
   const files = new Map();
@@ -105,6 +105,126 @@ describe("settings store", () => {
     expect(store.load()).toEqual({});
     d.files.set("/userdata/ozerfly-settings.json", Buffer.from("{not json"));
     expect(store.load()).toEqual({});
+  });
+});
+
+describe("config store across upgrades and key changes", () => {
+  function setup() {
+    const d = makeDeps();
+    const keyStore = createKeyStore(d);
+    const settingsStore = createSettingsStore({ fs: d.fs, userDataPath: d.userDataPath });
+    const configStore = createConfigStore({ keyStore, settingsStore });
+    return { d, keyStore, settingsStore, configStore };
+  }
+
+  it("loads a v0.2.1-style key-only install and keeps model after upgrade", () => {
+    const d = makeDeps();
+    // Simulate what v0.1.0-v0.2.1 wrote: config only inside the encrypted
+    // blob, at the same userData path and key name.
+    const oldKeyStore = createKeyStore(d);
+    oldKeyStore.save({
+      provider: "nvidia",
+      baseUrl: "https://integrate.api.nvidia.com/v1",
+      model: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      apiKey: "sk-old",
+    });
+    expect(d.files.has("/userdata/ozerfly.keys")).toBe(true);
+    expect(d.files.has("/userdata/ozerfly-settings.json")).toBe(false);
+
+    const keyStore = createKeyStore(d);
+    const settingsStore = createSettingsStore({ fs: d.fs, userDataPath: d.userDataPath });
+    const configStore = createConfigStore({ keyStore, settingsStore });
+
+    expect(configStore.publicState()).toEqual({
+      provider: "nvidia",
+      baseUrl: "https://integrate.api.nvidia.com/v1",
+      model: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      hasKey: true,
+    });
+    const settings = JSON.parse(d.files.get("/userdata/ozerfly-settings.json").toString("utf8"));
+    expect(settings).toMatchObject({
+      provider: "nvidia",
+      baseUrl: "https://integrate.api.nvidia.com/v1",
+      model: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    });
+    expect(JSON.stringify(settings)).not.toContain("sk-old");
+    expect(settings).not.toHaveProperty("apiKey");
+  });
+
+  it("requires a key for a first save and replaces the key when a new one is given", () => {
+    const { configStore } = setup();
+    expect(() =>
+      configStore.save({ provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "" }),
+    ).toThrow(/API key is required/);
+    configStore.save({ provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "sk-1" });
+    configStore.save({ provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "sk-2" });
+    expect(configStore.load().apiKey).toBe("sk-2");
+  });
+
+  it("keeps the stored key when provider or model changes without re-entering it", () => {
+    const { configStore, keyStore, d } = setup();
+    configStore.save({ provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "sk-old" });
+    const saved = configStore.save({
+      provider: "openrouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      model: "openai/gpt-4o-mini",
+      apiKey: "",
+    });
+    expect(saved).toEqual({
+      provider: "openrouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      model: "openai/gpt-4o-mini",
+      hasKey: true,
+    });
+    expect(configStore.load()).toMatchObject({
+      provider: "openrouter",
+      model: "openai/gpt-4o-mini",
+      apiKey: "sk-old",
+      hasKey: true,
+    });
+    expect(keyStore.load()).toMatchObject({
+      provider: "openrouter",
+      model: "openai/gpt-4o-mini",
+      apiKey: "sk-old",
+    });
+    expect(JSON.parse(d.files.get("/userdata/ozerfly-settings.json").toString("utf8")).model).toBe("openai/gpt-4o-mini");
+  });
+
+  it("loads provider and model from settings even when the keychain cannot be read yet", () => {
+    const { configStore, d } = setup();
+    configStore.save({
+      provider: "nvidia",
+      baseUrl: "https://integrate.api.nvidia.com/v1",
+      model: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      apiKey: "sk-1",
+    });
+    d.safeStorage.decryptString = () => {
+      throw new Error("keychain locked");
+    };
+    expect(configStore.publicState()).toEqual({
+      provider: "nvidia",
+      baseUrl: "https://integrate.api.nvidia.com/v1",
+      model: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      hasKey: false,
+    });
+  });
+
+  it("preserves unrelated settings (voice, approvals) on save and clear", () => {
+    const { configStore, settingsStore } = setup();
+    settingsStore.save({ confirmEveryAction: true, voiceEnabled: false });
+    configStore.save({ provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "sk-1" });
+    expect(settingsStore.load()).toMatchObject({
+      confirmEveryAction: true,
+      voiceEnabled: false,
+      provider: "openai",
+      model: "gpt-4o-mini",
+    });
+    configStore.clear();
+    const after = settingsStore.load();
+    expect(after).toMatchObject({ confirmEveryAction: true, voiceEnabled: false });
+    expect(after.provider).toBeUndefined();
+    expect(after.model).toBeUndefined();
+    expect(configStore.publicState()).toBeNull();
   });
 });
 

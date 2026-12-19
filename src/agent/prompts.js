@@ -56,8 +56,8 @@ export const RISKY_TEXT_PATTERNS = [
   /\bi\s+agree\s+to\s+the\s+terms\b/i,
 ];
 
-// Click notes that mention a sensitive outcome always pause for a click, even
-// when the model forgot to set "sensitive": true.
+// Click or key notes that mention a sensitive outcome always pause for a
+// click, even when the model forgot to set "sensitive": true.
 export const SENSITIVE_CLICK_NOTE =
   /\b(send|delete|remove|buy|pay|checkout|submit|install|confirm)/i;
 
@@ -166,12 +166,13 @@ export function assessRisk(action, { confirmAll = false } = {}) {
     }
   }
   if (
-    (action.type === "click" || action.type === "double_click" || action.type === "right_click") &&
+    (action.type === "click" || action.type === "double_click" || action.type === "right_click" || action.type === "key") &&
     SENSITIVE_CLICK_NOTE.test(action.note || "")
   ) {
+    const what = action.type === "key" ? "key press" : "click";
     return {
       needsApproval: true,
-      reason: `the click note suggests a sensitive action: "${action.note}"`,
+      reason: `the ${what} note suggests a sensitive action: "${action.note}"`,
     };
   }
   if (!confirmAll) return { needsApproval: false, reason: "" };

@@ -144,6 +144,31 @@ describe("action loop", () => {
     expect(requested[1].reason).toContain("submits the form");
   });
 
+  it("pauses for Enter to send when only the key note matches a sensitive keyword", async () => {
+    const script = [
+      { note: "type the message", action: "type", text: "hi" },
+      { note: "send the message", action: "key", key: "enter" },
+      { note: "done", action: "done" },
+    ];
+    const driver = createFakeDriver();
+    const model = createFakeModel(script, { normalize: norm });
+    const requested = [];
+    const result = await runTask({
+      model,
+      driver,
+      task: "type and send hi",
+      logger: nullLogger,
+      approval: async (action, reason) => {
+        requested.push({ type: action.type, reason });
+        return true;
+      },
+    });
+    expect(result.status).toBe("done");
+    expect(requested).toHaveLength(1);
+    expect(requested[0].type).toBe("key");
+    expect(requested[0].reason).toContain("key press note");
+  });
+
   it("blocks a sensitive action declined by the user", async () => {
     const driver = createFakeDriver();
     const model = createFakeModel(

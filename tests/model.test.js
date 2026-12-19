@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { joinUrl, buildVisionMessages, callModel, classifyTestKeyResponse, ModelError, PROVIDER_PRESETS } from "../src/agent/model.js";
+import { readFileSync } from "node:fs";
+import { joinUrl, buildVisionMessages, callModel, classifyTestKeyResponse, fetchWithRetry, ModelError, PROVIDER_PRESETS } from "../src/agent/model.js";
 import { SYSTEM_PROMPT } from "../src/agent/prompts.js";
 
 describe("joinUrl", () => {
@@ -176,6 +177,140 @@ describe("Test key result classification", () => {
     expect(result.result).toBe("error");
     expect(result.message).toContain("500");
   });
+
+  it("explains 503/5xx plainly after retries are exhausted", () => {
+    const r503 = classifyTestKeyResponse({ status: 503, bodyText: "<html>Service Unavailable</html>" });
+    expect(r503.result).toBe("error");
+    expect(r503.message).toBe(
+      "Your AI provider is temporarily unavailable (503). Try again in a few minutes or switch provider.",
+    );
+    const r500 = classifyTestKeyResponse({ status: 500, bodyText: "boom" });
+    expect(r500.message).toBe(
+      "Your AI provider is temporarily unavailable (500). Try again in a few minutes or switch provider.",
+    );
+  });
+
+  it("explains a 410 as a retired model", () => {
+    const r = classifyTestKeyResponse({ status: 410, bodyText: "model retired" });
+    expect(r.result).toBe("error");
+    expect(r.message).toBe("This model was retired by the provider; pick another model.");
+  });
+});
+
+describe("provider retries", () => {
+  const base = { baseUrl: "https://m.example/v1", apiKey: "sk-test", model: "vision-model" };
+
+  function mockStatus(status, body = "unavailable") {
+    return vi.fn(async () => ({
+      ok: status >= 200 && status < 300,
+      status,
+      text: async () => body,
+    }));
+  }
+
+  it("retries 503 twice with short backoff, then shows a plain message", async () => {
+    const fetchImpl = mockStatus(503, "<html>Service Unavailable</html>");
+    const delays = [];
+    const err = await callModel({
+      ...base,
+      messages: [],
+      fetchImpl,
+      retryBaseMs: 100,
+      sleep: async (ms) => delays.push(ms),
+    }).catch((e) => e);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(delays).toEqual([100, 200]);
+    expect(err).toBeInstanceOf(ModelError);
+    expect(err.status).toBe(503);
+    expect(err.message).toBe(
+      "Your AI provider is temporarily unavailable (503). Try again in a few minutes or switch provider.",
+    );
+  });
+
+  it("retries other 5xx twice and succeeds when a later attempt works", async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => {
+      calls += 1;
+      if (calls < 3) return { ok: false, status: 502, text: async () => "bad gateway" };
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ choices: [{ message: { content: "{\"action\":\"done\"}" } }] }),
+      };
+    });
+    const delays = [];
+    const out = await callModel({
+      ...base,
+      messages: [],
+      fetchImpl,
+      retryBaseMs: 250,
+      sleep: async (ms) => delays.push(ms),
+    });
+    expect(out).toBe('{"action":"done"}');
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(delays).toEqual([250, 500]);
+  });
+
+  it("does not retry 410 and explains the model was retired", async () => {
+    const fetchImpl = mockStatus(410, "Gone");
+    const sleep = vi.fn(async () => {});
+    const err = await callModel({ ...base, messages: [], fetchImpl, sleep }).catch((e) => e);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(err.message).toBe("This model was retired by the provider; pick another model.");
+  });
+
+  it("does not retry ordinary 4xx errors", async () => {
+    for (const status of [400, 401]) {
+      const fetchImpl = mockStatus(status, "nope");
+      const sleep = vi.fn(async () => {});
+      await callModel({ ...base, messages: [], fetchImpl, sleep }).catch(() => {});
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(sleep).not.toHaveBeenCalled();
+    }
+  });
+
+  it("stops between retries when the caller cancels", async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(async () => {
+      controller.abort();
+      return { ok: false, status: 503, text: async () => "busy" };
+    });
+    const err = await callModel({
+      ...base,
+      messages: [],
+      fetchImpl,
+      signal: controller.signal,
+      sleep: async () => {},
+    }).catch((e) => e);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(err.message).toMatch(/cancelled/);
+  });
+
+  it("fetchWithRetry retries 503/5xx twice for Test key, but not 410", async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => {
+      calls += 1;
+      return { status: calls < 3 ? 503 : 200, text: async () => (calls < 3 ? "busy" : "{}") };
+    });
+    const delays = [];
+    const res = await fetchWithRetry({
+      url: "https://m.example/v1/chat/completions",
+      fetchImpl,
+      retryBaseMs: 10,
+      sleep: async (ms) => delays.push(ms),
+    });
+    expect(calls).toBe(3);
+    expect(delays).toEqual([10, 20]);
+    expect(res).toEqual({ status: 200, bodyText: "{}" });
+
+    const goneFetch = vi.fn(async () => ({ status: 410, text: async () => "retired" }));
+    const goneSleep = vi.fn(async () => {});
+    const gone = await fetchWithRetry({ url: "https://m.example/v1/chat/completions", fetchImpl: goneFetch, sleep: goneSleep });
+    expect(gone).toEqual({ status: 410, bodyText: "retired" });
+    expect(goneFetch).toHaveBeenCalledTimes(1);
+    expect(goneSleep).not.toHaveBeenCalled();
+  });
 });
 
 describe("provider presets", () => {
@@ -184,5 +319,26 @@ describe("provider presets", () => {
     for (const [name, preset] of Object.entries(PROVIDER_PRESETS)) {
       if (name !== "custom") expect(preset.baseUrl).toMatch(/^https:\/\//);
     }
+  });
+
+  it("never suggests the retired Llama vision models anywhere in the app source", () => {
+    for (const file of ["src/agent/model.js", "src/renderer/renderer.js", "src/renderer/index.html"]) {
+      const text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+      expect(text, file).not.toMatch(/llama-3\.2-90b-vision/);
+    }
+  });
+
+  it("suggests current live vision models and uses one as the model placeholder", () => {
+    expect(PROVIDER_PRESETS.nvidia.hint).toContain("nvidia/nemotron-3.5-super-vl-120b-a12b");
+    expect(PROVIDER_PRESETS.openrouter.hint).toContain("openai/gpt-4o-mini");
+    expect(PROVIDER_PRESETS.groq.hint).toContain("qwen/qwen3.8-27b");
+    const html = readFileSync(new URL("../src/renderer/index.html", import.meta.url), "utf8");
+    expect(html).toContain("nvidia|nvidia/nemotron-3.5-super-vl-120b-a12b");
+    expect(html).toContain("nvidia|nvidia/nemotron-3-nano-omni-30b-a3b-reasoning");
+    expect(html).toContain("openrouter|google/gemini-3.5-flash");
+    expect(html).toContain("openrouter|anthropic/claude-haiku-4.5");
+    expect(html).toContain("groq|qwen/qwen3.8-27b");
+    const placeholder = html.match(/id="model"[^>]*placeholder="([^"]*)"/)?.[1] || "";
+    expect(placeholder).toContain("nvidia/nemotron-3.5-super-vl-120b-a12b");
   });
 });

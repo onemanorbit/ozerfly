@@ -1,0 +1,54 @@
+name: Demo GIF
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    name: record demo (real NVIDIA model)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install X11, keychain, window manager, editor and recorder
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            xvfb openbox dbus-x11 gnome-keyring libsecret-1-0 libnss3 \
+            libatk-bridge2.0-0 libatk1.0-0 libgtk-3-0 libgbm1 libxss1 \
+            libasound2t64 mousepad ffmpeg xdotool xclip gifsicle \
+          || sudo apt-get install -y --no-install-recommends \
+            xvfb openbox dbus-x11 gnome-keyring libsecret-1-0 libnss3 \
+            libatk-bridge2.0-0 libatk1.0-0 libgtk-3-0 libgbm1 libxss1 \
+            libasound2 mousepad ffmpeg xdotool xclip gifsicle
+      - name: Build the AppImage
+        run: npx electron-builder --linux AppImage --publish never
+      - name: Record the demo with the real NVIDIA model
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NVIDIA_API_KEY:-}" ]; then
+            echo "NVIDIA_API_KEY secret is not available to this workflow"
+            exit 1
+          fi
+          APPIMAGE="$(ls dist/Ozerfly-*.AppImage | head -1)"
+          chmod +x "$APPIMAGE"
+          xvfb-run -a -s "-screen 0 1280x800x24" tests/demo/run-demo.sh "$APPIMAGE"
+      - name: Upload demo GIF
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: demo-gif
+          path: |
+            docs/demo.gif
+            docs/demo.mp4
+          if-no-files-found: warn

@@ -170,8 +170,17 @@ describe("risk assessment", () => {
     // Double and right clicks with sensitive notes are caught too.
     expect(assessRisk({ type: "double_click", x: 1, y: 2, note: "delete it" }, { confirmAll: false }).needsApproval).toBe(true);
     expect(assessRisk({ type: "right_click", x: 1, y: 2, note: "remove" }, { confirmAll: false }).needsApproval).toBe(true);
-    // A key note is not matched by the click heuristic (the model's flag covers keys).
-    expect(assessRisk({ type: "key", key: "enter", note: "send the form" }, { confirmAll: false }).needsApproval).toBe(false);
+    // Key presses are checked with the same keyword list, so Enter to send
+    // pauses for a click too.
+    const keyRisk = assessRisk({ type: "key", key: "enter", note: "send the form" }, { confirmAll: false });
+    expect(keyRisk.needsApproval).toBe(true);
+    expect(keyRisk.reason).toContain("key press note");
+    for (const note of ["submit the form", "confirm and pay", "install it", "delete the draft", "checkout now"]) {
+      expect(assessRisk({ type: "key", key: "enter", note }, { confirmAll: false }).needsApproval, note).toBe(true);
+    }
+    // Ordinary key notes do not trigger it.
+    expect(assessRisk({ type: "key", key: "enter", note: "new line" }, { confirmAll: false }).needsApproval).toBe(false);
+    expect(assessRisk({ type: "key", key: "ctrl+a", note: "select all" }, { confirmAll: false }).needsApproval).toBe(false);
   });
 
   it("with confirmAll off, risky typing still asks and ordinary typing does not", () => {
